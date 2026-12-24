@@ -20,6 +20,7 @@ export async function GET(req: NextRequest) {
       totalAttested: Number(rawStats.total_attested ?? 0),
       totalFinanced: Number(rawStats.total_financed ?? 0),
       totalSettled: Number(rawStats.total_settled ?? 0),
+      totalCancelled: Number(rawStats.total_cancelled ?? 0),
     };
 
     if (!query) {
@@ -33,7 +34,7 @@ export async function GET(req: NextRequest) {
     }
 
     let record = null;
-    let decodedMux: { contractId: string; muxId: number } | null = null;
+    let decodedMux: ReturnType<typeof decodeMuxedContractAddress> | null = null;
 
     if (query.startsWith("W") && StrKey.isValidMuxedContract(query)) {
       decodedMux = decodeMuxedContractAddress(query);
