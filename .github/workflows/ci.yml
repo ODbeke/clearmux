@@ -16,10 +16,18 @@ jobs:
         with:
           targets: wasm32v1-none
       - uses: Swatinem/rust-cache@v2
+      - name: Install Stellar CLI v30.1.0
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL "https://github.com/stellar/stellar-cli/releases/download/v30.1.0/stellar-cli-30.1.0-x86_64-unknown-linux-gnu.tar.gz" | tar -xz -C "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/stellar" --version
       - name: Run Soroban unit & property invariant tests
         run: cargo test --locked
-      - name: Compile wasm32v1-none release binary
-        run: cargo rustc --manifest-path=contracts/clearmux/Cargo.toml --crate-type=cdylib --target=wasm32v1-none --release
+      - name: Build optimized wasm32v1-none contract via Stellar CLI 30.1.0
+        run: |
+          stellar contract build
+          ls -lh target/wasm32v1-none/release/clearmux.wasm
 
   node-cli-and-mcp:
     name: CLI & MCP Server Tests (Node 22)
@@ -33,7 +41,7 @@ jobs:
       - run: npm ci
       - run: npm run cli:test
       - run: npm run mcp:test
-      - run: node scripts/validate_scenarios.mjs
+      - run: npm run scenarios:test
 
   nextjs-workbench:
     name: Next.js Workbench Build
