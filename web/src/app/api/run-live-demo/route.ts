@@ -123,7 +123,6 @@ export async function POST(req: NextRequest) {
       fundEphemeralTestnetAccount(lenderB),
     ]);
 
-    // 1. Protocol 25 BN254 Poseidon2 invoice fingerprint
     const fpBuf = await simulateRead(
       server,
       supplier,
@@ -138,7 +137,6 @@ export async function POST(req: NextRequest) {
     );
     const fingerprintHex = Buffer.from(fpBuf).toString("hex");
 
-    // 2. Register invoice
     const regTx = await invokeWrite(
       server,
       supplier,
@@ -152,14 +150,13 @@ export async function POST(req: NextRequest) {
       ]
     );
 
-    // 3. Buyer attests invoice
     const attTx = await invokeWrite(server, buyer, contract, "attest_invoice", [
       new Address(buyer.publicKey()).toScVal(),
       nativeToScVal(Buffer.from(fpBuf), { type: "bytes" }),
     ]);
 
-    // 4. Lender A computes salted Poseidon2 terms commitment & finances
     const saltA = crypto.randomBytes(32);
+    const saltAHex = saltA.toString("hex");
     const termsABuf = await simulateRead(
       server,
       lenderA,
@@ -191,7 +188,6 @@ export async function POST(req: NextRequest) {
     const muxId = Number(finTx.value.repayment_mux_id);
     const muxedContractW = encodeMuxedContractAddress(CONTRACT_ID, muxId);
 
-    // 5. Lender B attempts double-financing -> rejected on-chain
     const saltB = crypto.randomBytes(32);
     const termsBBuf = await simulateRead(
       server,
@@ -224,7 +220,6 @@ export async function POST(req: NextRequest) {
       blockedReason = "Error(Contract, #4) — ClearMuxError::AlreadyFinanced";
     }
 
-    // 6. Buyer settles via Protocol 30 W... muxed contract address
     const settleTx = await invokeWrite(
       server,
       buyer,
@@ -251,7 +246,9 @@ export async function POST(req: NextRequest) {
         buyerEntity,
         faceValueXlm: (Number(faceValueStroops) / 1e7).toFixed(2),
         advanceAXlm: (Number(advanceAStroops) / 1e7).toFixed(2),
+        advanceAStroops: advanceAStroops.toString(),
         feeBpsA,
+        auditorSaltHex: `0x${saltAHex}`,
         poseidon2Fingerprint: `0x${fingerprintHex}`,
         termsCommitmentA: `0x${termsAHex}`,
         repaymentMuxId: muxId,
@@ -295,6 +292,7 @@ export async function POST(req: NextRequest) {
         totalAttested: Number(rawStats.total_attested ?? 0),
         totalFinanced: Number(rawStats.total_financed ?? 0),
         totalSettled: Number(rawStats.total_settled ?? 0),
+        totalCancelled: Number(rawStats.total_cancelled ?? 0),
       },
     });
   } catch (err) {
