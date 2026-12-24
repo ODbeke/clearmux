@@ -1,0 +1,40 @@
+# ClearMux — AI & Agent Protocol Specification (llms.txt)
+
+> Private Invoice Uniqueness Registry & Muxed Repayment Router on Stellar Protocol 30 ("Bell").
+
+## Network & Contract
+- Network: Stellar Testnet (Protocol 30)
+- Soroban RPC: https://soroban-testnet.stellar.org
+- ClearMux v2 Contract ID: CC44DRYFXTYANS7GVJFRWF6RL5X6TKDAIS5RTN2A45R7Y4FGQS27IGY5
+- Default Settlement Asset (Testnet Native XLM SAC): CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC
+
+## Primitives Used
+1. Protocol 25 ("X-Ray" / CAP-0075): `env.crypto_hazmat().poseidon2_permutation` over `BN254` (`t=3, d=5, R_F=8, R_P=56`).
+2. Protocol 30 ("Bell" / CAP-0084): `MuxedAddress` (`W...` strkey) virtual invoice repayment routing (`address()` + `id()`).
+3. Persistent TTL Management: 90-day ledger TTL extension (`1_555_200` ledgers) for trade receivable horizons.
+
+## Exported Contract Functions (13)
+- `compute_invoice_fingerprint(invoice_ref_hash, buyer_ref_hash, face_value_stroops, due_date) -> BytesN<32>`
+- `compute_terms_commitment(fingerprint, advance_amount, fee_bps, salt) -> BytesN<32>`
+- `verify_terms_commitment(fingerprint, advance_amount, fee_bps, salt) -> bool`
+- `register_invoice(supplier, buyer, fingerprint, due_date) -> InvoiceRecord`
+- `attest_invoice(buyer, fingerprint) -> InvoiceRecord`
+- `cancel_invoice(caller, fingerprint) -> InvoiceRecord`
+- `finance_invoice(lender, fingerprint, token, advance_amount, terms_commitment) -> InvoiceRecord`
+- `settle_invoice(buyer, muxed_destination: MuxedAddress, token, repayment_amount) -> InvoiceRecord`
+- `verify_mux_target(muxed_destination: MuxedAddress) -> DecodedMuxTarget`
+- `check_status(fingerprint) -> InvoiceStatus`
+- `get_invoice(fingerprint) -> Option<InvoiceRecord>`
+- `get_invoice_by_mux_id(mux_id: u64) -> Option<InvoiceRecord>`
+- `get_stats() -> RegistryStats`
+
+## MCP Server (8 Tools)
+Run `node mcp/src/index.mjs`:
+- `clearmux_check_uniqueness`
+- `clearmux_compute_fingerprint`
+- `clearmux_compute_terms_commitment`
+- `clearmux_verify_terms_audit`
+- `clearmux_encode_w_address`
+- `clearmux_decode_w_address`
+- `clearmux_inspect_invoice`
+- `clearmux_get_stats`
