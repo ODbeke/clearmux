@@ -104,13 +104,47 @@ export async function POST(req: NextRequest) {
     const tokenContract = new Contract(TOKEN_ID);
 
     const merchant = Keypair.random();
-    const primaryRecipient = Keypair.random();
-    const feeRecipient = Keypair.random();
     const payer = Keypair.random();
 
+    const customPrimary = String(body.primaryRecipient || "").trim();
+    const customFee = String(body.feeRecipient || "").trim();
+
+    let primaryAddr: string;
+    let feeAddr: string;
+
+    if (customPrimary) {
+      try {
+        Address.fromString(customPrimary);
+        primaryAddr = customPrimary;
+      } catch {
+        return NextResponse.json(
+          { error: "Invalid Freelancer wallet address. Must be a valid Stellar G... address." },
+          { status: 400 }
+        );
+      }
+    } else {
+      const kp = Keypair.random();
+      await fundEphemeralTestnetAccount(kp);
+      primaryAddr = kp.publicKey();
+    }
+
+    if (customFee) {
+      try {
+        Address.fromString(customFee);
+        feeAddr = customFee;
+      } catch {
+        return NextResponse.json(
+          { error: "Invalid Agency wallet address. Must be a valid Stellar G... address." },
+          { status: 400 }
+        );
+      }
+    } else {
+      const kp = Keypair.random();
+      await fundEphemeralTestnetAccount(kp);
+      feeAddr = kp.publicKey();
+    }
+
     await fundEphemeralTestnetAccount(merchant);
-    await fundEphemeralTestnetAccount(primaryRecipient);
-    await fundEphemeralTestnetAccount(feeRecipient);
     await fundEphemeralTestnetAccount(payer);
 
     const xlmAsset = nativeToScVal([
@@ -140,8 +174,8 @@ export async function POST(req: NextRequest) {
       contract,
       "compute_split_commitment",
       [
-        new Address(primaryRecipient.publicKey()).toScVal(),
-        new Address(feeRecipient.publicKey()).toScVal(),
+        new Address(primaryAddr).toScVal(),
+        new Address(feeAddr).toScVal(),
         nativeToScVal(feeBps, { type: "u32" }),
         nativeToScVal(salt, { type: "bytes" }),
       ]
@@ -166,8 +200,8 @@ export async function POST(req: NextRequest) {
         Address.fromString(muxedAddressW).toScVal(),
         new Address(TOKEN_ID).toScVal(),
         nativeToScVal(amountStroops, { type: "i128" }),
-        new Address(primaryRecipient.publicKey()).toScVal(),
-        new Address(feeRecipient.publicKey()).toScVal(),
+        new Address(primaryAddr).toScVal(),
+        new Address(feeAddr).toScVal(),
         nativeToScVal(tamperedBps, { type: "u32" }),
         nativeToScVal(salt, { type: "bytes" }),
         oraclesVec,
@@ -183,12 +217,12 @@ export async function POST(req: NextRequest) {
 
     const pBefore = BigInt(
       await simulateRead(server, payer, tokenContract, "balance", [
-        new Address(primaryRecipient.publicKey()).toScVal(),
+        new Address(primaryAddr).toScVal(),
       ])
     );
     const fBefore = BigInt(
       await simulateRead(server, payer, tokenContract, "balance", [
-        new Address(feeRecipient.publicKey()).toScVal(),
+        new Address(feeAddr).toScVal(),
       ])
     );
 
@@ -197,8 +231,8 @@ export async function POST(req: NextRequest) {
       Address.fromString(muxedAddressW).toScVal(),
       new Address(TOKEN_ID).toScVal(),
       nativeToScVal(amountStroops, { type: "i128" }),
-      new Address(primaryRecipient.publicKey()).toScVal(),
-      new Address(feeRecipient.publicKey()).toScVal(),
+      new Address(primaryAddr).toScVal(),
+      new Address(feeAddr).toScVal(),
       nativeToScVal(feeBps, { type: "u32" }),
       nativeToScVal(salt, { type: "bytes" }),
       oraclesVec,
@@ -209,12 +243,12 @@ export async function POST(req: NextRequest) {
 
     const pAfter = BigInt(
       await simulateRead(server, payer, tokenContract, "balance", [
-        new Address(primaryRecipient.publicKey()).toScVal(),
+        new Address(primaryAddr).toScVal(),
       ])
     );
     const fAfter = BigInt(
       await simulateRead(server, payer, tokenContract, "balance", [
-        new Address(feeRecipient.publicKey()).toScVal(),
+        new Address(feeAddr).toScVal(),
       ])
     );
 
@@ -225,8 +259,8 @@ export async function POST(req: NextRequest) {
         Address.fromString(muxedAddressW).toScVal(),
         new Address(TOKEN_ID).toScVal(),
         nativeToScVal(amountStroops, { type: "i128" }),
-        new Address(primaryRecipient.publicKey()).toScVal(),
-        new Address(feeRecipient.publicKey()).toScVal(),
+        new Address(primaryAddr).toScVal(),
+        new Address(feeAddr).toScVal(),
         nativeToScVal(feeBps, { type: "u32" }),
         nativeToScVal(salt, { type: "bytes" }),
         oraclesVec,
@@ -268,8 +302,8 @@ export async function POST(req: NextRequest) {
       },
       actors: {
         merchant: merchant.publicKey(),
-        primaryRecipient: primaryRecipient.publicKey(),
-        feeRecipient: feeRecipient.publicKey(),
+        primaryRecipient: primaryAddr,
+        feeRecipient: feeAddr,
         payer: payer.publicKey(),
       },
       checks: {
