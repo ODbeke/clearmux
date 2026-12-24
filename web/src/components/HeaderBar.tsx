@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Activity, ExternalLink, ShieldCheck, Wallet } from "lucide-react";
+import { Activity, ExternalLink, LogOut, ShieldCheck, Wallet } from "lucide-react";
 import { shortAddr } from "@/lib/format";
-import { connectBrowserWallet } from "@/lib/freighter";
+import {
+  disconnectStellarWallet,
+  openStellarWalletsModal,
+} from "@/lib/walletsKit";
 import type { WalletState } from "@/types/clearmux";
 
 interface HeaderBarProps {
@@ -28,11 +31,21 @@ export function HeaderBar({ contractId, wallet, onWalletChange }: HeaderBarProps
   async function handleConnect() {
     setWalletNotice(null);
     try {
-      const w = await connectBrowserWallet();
+      const w = await openStellarWalletsModal();
       onWalletChange(w);
     } catch (err) {
       setWalletNotice(err instanceof Error ? err.message : String(err));
     }
+  }
+
+  async function handleDisconnect() {
+    await disconnectStellarWallet();
+    onWalletChange({
+      connected: false,
+      publicKey: null,
+      network: null,
+      providerName: null,
+    });
   }
 
   return (
@@ -63,18 +76,31 @@ export function HeaderBar({ contractId, wallet, onWalletChange }: HeaderBarProps
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleConnect}
-            className="text-xs px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-200 hover:border-cyan-500/50 hover:text-cyan-300 transition flex items-center gap-1.5 cursor-pointer"
-          >
-            <Wallet className="w-3.5 h-3.5 text-cyan-400" />
-            {wallet.connected && wallet.publicKey ? (
-              <span className="mono">{shortAddr(wallet.publicKey, 5, 4)}</span>
-            ) : (
-              <span>Connect Wallet</span>
-            )}
-          </button>
+          {wallet.connected && wallet.publicKey ? (
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs px-3 py-1.5 rounded-lg bg-cyan-500/10 border border-cyan-500/30 text-cyan-200 mono flex items-center gap-1.5">
+                <Wallet className="w-3.5 h-3.5 text-cyan-400" />
+                {shortAddr(wallet.publicKey, 5, 4)}
+              </span>
+              <button
+                type="button"
+                onClick={handleDisconnect}
+                className="p-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-400 hover:text-rose-300 cursor-pointer"
+                title="Disconnect wallet"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={handleConnect}
+              className="text-xs px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-200 hover:border-cyan-500/50 hover:text-cyan-300 transition flex items-center gap-1.5 cursor-pointer"
+            >
+              <Wallet className="w-3.5 h-3.5 text-cyan-400" />
+              <span>Stellar Wallets Kit</span>
+            </button>
+          )}
 
           <a
             href={`https://lab.stellar.org/r/testnet/contract/${contractId}`}
