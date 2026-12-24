@@ -1,0 +1,49 @@
+name: ClearMux CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  soroban-contract:
+    name: Soroban Contract (Rust + WASM)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32v1-none
+      - uses: Swatinem/rust-cache@v2
+      - name: Run Soroban unit & property invariant tests
+        run: cargo test --locked
+      - name: Compile wasm32v1-none release binary
+        run: cargo rustc --manifest-path=contracts/clearmux/Cargo.toml --crate-type=cdylib --target=wasm32v1-none --release
+
+  node-cli-and-mcp:
+    name: CLI & MCP Server Tests (Node 22)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.14.0"
+          cache: "npm"
+      - run: npm ci
+      - run: npm run cli:test
+      - run: npm run mcp:test
+      - run: node scripts/validate_scenarios.mjs
+
+  nextjs-workbench:
+    name: Next.js Workbench Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.14.0"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+      - run: npm --prefix web ci
+      - run: npm --prefix web run build
