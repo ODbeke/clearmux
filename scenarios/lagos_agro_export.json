@@ -1,0 +1,12 @@
+{
+  "scenarioId": "lagos-agro-export-001",
+  "corridor": "Nigeria -> Netherlands (Cocoa Receivable)",
+  "invoiceNumber": "INV-LOS-2026-8841",
+  "buyerEntity": "ROTTERDAM-COCOA-IMPORTS-BV",
+  "settlementAsset": "USDC",
+  "faceValueStroops": "250000000000",
+  "advanceStroops": "238750000000",
+  "feeBps": 450,
+  "tenorDays": 60,
+  "assignedMuxId": 100101
+}
