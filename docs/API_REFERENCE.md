@@ -1,31 +1,23 @@
 # ClearMux API Reference
 
-## 1. Soroban Smart Contract (`CC44DRYFXTYANS7GVJFRWF6RL5X6TKDAIS5RTN2A45R7Y4FGQS27IGY5`)
+## 1. Soroban Contract (`CBW4RDZVMWM4GXWFXNT7UVZNRS2LZMZCQSC7WOOBFZL76CYGWNHG3JYD`)
 
-### Cryptographic & Audit Functions (Protocol 25)
-- `compute_invoice_fingerprint(invoice_ref_hash: BytesN<32>, buyer_ref_hash: BytesN<32>, face_value_stroops: i128, due_date: u64) -> Result<BytesN<32>, ClearMuxError>`
-- `compute_terms_commitment(fingerprint: BytesN<32>, advance_amount: i128, fee_bps: u32, salt: BytesN<32>) -> Result<BytesN<32>, ClearMuxError>`
-- `verify_terms_commitment(fingerprint: BytesN<32>, advance_amount: i128, fee_bps: u32, salt: BytesN<32>) -> Result<bool, ClearMuxError>`
-
-### Lifecycle Write Functions
-- `register_invoice(supplier: Address, buyer: Address, fingerprint: BytesN<32>, due_date: u64) -> Result<InvoiceRecord, ClearMuxError>`
-- `attest_invoice(buyer: Address, fingerprint: BytesN<32>) -> Result<InvoiceRecord, ClearMuxError>`
-- `cancel_invoice(caller: Address, fingerprint: BytesN<32>) -> Result<InvoiceRecord, ClearMuxError>`
-- `finance_invoice(lender: Address, fingerprint: BytesN<32>, token: Address, advance_amount: i128, terms_commitment: BytesN<32>) -> Result<InvoiceRecord, ClearMuxError>`
-- `settle_invoice(buyer: Address, muxed_destination: MuxedAddress, token: Address, repayment_amount: i128) -> Result<InvoiceRecord, ClearMuxError>`
-
-### Inspection Functions (Protocol 30)
+- `compute_split_commitment(primary_recipient: Address, fee_recipient: Address, fee_bps: u32, salt: BytesN<32>) -> Result<BytesN<32>, ClearMuxError>`
+- `verify_split_commitment(mux_id: u64, primary_recipient: Address, fee_recipient: Address, fee_bps: u32, salt: BytesN<32>) -> Result<bool, ClearMuxError>`
+- `open_route(merchant: Address, token: Address, expected_amount: i128, split_commitment: BytesN<32>, min_usd_price_14dec: i128, expires_at: u64) -> Result<CheckoutRoute, ClearMuxError>`
+- `pay_muxed_route(payer: Address, muxed_destination: MuxedAddress, token: Address, amount: i128, primary_recipient: Address, fee_recipient: Address, fee_bps: u32, salt: BytesN<32>, oracles: Vec<Address>, fx_asset: Sep40Asset, max_staleness_secs: u64, max_deviation_bps: u32) -> Result<CheckoutRoute, ClearMuxError>`
+- `cancel_route(merchant: Address, mux_id: u64) -> Result<CheckoutRoute, ClearMuxError>`
+- `quote_fx_price_guard(oracles: Vec<Address>, asset: Sep40Asset, max_staleness_secs: u64, max_deviation_bps: u32) -> Result<GuardedFxQuote, ClearMuxError>`
 - `verify_mux_target(muxed_destination: MuxedAddress) -> Result<DecodedMuxTarget, ClearMuxError>`
-- `check_status(fingerprint: BytesN<32>) -> InvoiceStatus`
-- `get_invoice(fingerprint: BytesN<32>) -> Option<InvoiceRecord>`
-- `get_invoice_by_mux_id(mux_id: u64) -> Option<InvoiceRecord>`
-- `get_stats() -> RegistryStats`
+- `check_route_status(mux_id: u64) -> RouteStatus`
+- `get_route(mux_id: u64) -> Option<CheckoutRoute>`
+- `get_stats() -> RouterStats`
 
----
-
-## 2. Next.js Workbench REST Endpoints (`web/src/app/api`)
-- `GET /api/health` — Returns Soroban Testnet RPC health and latest Protocol 30 ledger sequence.
-- `GET /api/inspect?query=<W... | mux_id | 0x...>` — Decodes `W...` strkey and queries live on-chain `InvoiceRecord` + `RegistryStats`.
-- `POST /api/run-live-demo` — Funds 4 ephemeral Friendbot wallets and executes the full 4-tx + double-finance-block Testnet proof.
-- `POST /api/audit-verify` — Calls `verify_terms_commitment` on Testnet to test selective auditor disclosure.
-- `POST /api/compute-commitment` — Simulates `compute_invoice_fingerprint` on Testnet.
+## 2. Clearing Desk Web Endpoints (`web/src/app/api`)
+- `GET /api/health` — Latest Protocol 30 ledger sequence and live Reflector `XLM/USD` median quote.
+- `GET /api/inspect?query=<W... | mux_id>` — Decodes `W...` strkey and reads live `CheckoutRoute` + `RouterStats`.
+- `POST /api/run-live-demo` — Runs a live 4-check clearing cycle on Stellar Testnet.
+- `POST /api/audit-verify` — Calls `verify_split_commitment` on Testnet for interactive `+1 bps` tamper checks.
+- `POST /api/compute-commitment` — Simulates `compute_split_commitment` for browser-wallet route creation.
+- `GET /api/fx-guard?symbol=XLM` — Queries Reflector SEP-40 Fiat & Crypto feeds via `quote_fx_price_guard`.
+- `GET /api/events` — Streams contract events from Soroban RPC `getEvents`.

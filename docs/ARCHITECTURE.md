@@ -1,42 +1,34 @@
 # ClearMux Architecture
 
-ClearMux eliminates double-financing fraud in emerging-market SME invoice factoring while keeping commercial deal terms off the public ledger. It combines two 2026 Stellar protocol upgrades inside a single 17.8 KB Soroban contract:
-
-- **Protocol 25 ("X-Ray" / CAP-0075):** Native `poseidon2_permutation` over `BN254` for deterministic invoice fingerprints and salted lender terms commitments.
-- **Protocol 30 ("Bell" / CAP-0084):** `MuxedAddress` (`W...`) virtual sub-addressing so a single deployed contract assigns every financed receivable its own deterministic repayment address.
+ClearMux turns a single deployed Soroban smart contract into $2^{64}$ self-routing `W...` checkout addresses while keeping downstream revenue splits private and enforcing a live USD floor at settlement.
 
 ## End-to-End Sequence
 
 ```mermaid
 sequenceDiagram
-    participant S as Supplier (SME)
-    participant B as Buyer (Debtor)
-    participant C as ClearMux Contract (Protocol 30)
-    participant LA as Lender A (Winner)
-    participant LB as Lender B (Competitor)
+    participant M as Merchant
+    participant C as ClearMux Router (Protocol 30)
+    participant R as Reflector SEP-40 Oracle
+    participant P as Payer / Agent
+    participant W as Primary & Desk Recipients
 
-    S->>C: compute_invoice_fingerprint() [CAP-0075 Poseidon2]
-    S->>C: register_invoice(supplier, buyer, fingerprint, due_date)
-    B->>C: attest_invoice(buyer, fingerprint)
-    LA->>C: finance_invoice(lenderA, fingerprint, token, advance, terms_commitment)
-    C-->>S: Atomic SAC transfer (advance_amount)
-    C-->>LA: Assigns repayment_mux_id -> Protocol 30 W... address
-    LB->>C: finance_invoice(lenderB, fingerprint, ...)
-    C--xLB: REVERT Error(Contract, #4) [AlreadyFinanced]
-    B->>C: settle_invoice(buyer, W... muxed_destination, token, face_value)
-    C-->>LA: Atomic SAC transfer (repayment_amount)
+    M->>C: compute_split_commitment(primary, desk, fee_bps, salt) [CAP-0075 Poseidon2]
+    M->>C: open_route(merchant, token, amount, split_commitment, min_usd_floor, expires_at)
+    C-->>M: Returns mux_id -> Protocol 30 W... checkout address [CAP-0084]
+    P->>C: pay_muxed_route(payer, W... muxed_destination, amount, proof...)
+    C->>R: lastprice(XLM) -> checks freshness & median >= min_usd_floor
+    C-->>W: Atomic SAC transfers (primary_share + fee_share, 0 custody)
+    P->>C: Replay pay_muxed_route(same W...)
+    C--xP: REVERT Error(Contract, #3) [RouteAlreadyPaid]
 ```
 
-## Invoice Lifecycle State Machine
+## Route State Machine
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Registered: register_invoice (Supplier)
-    Registered --> Cancelled: cancel_invoice (Supplier or Buyer)
-    Registered --> BuyerAttested: attest_invoice (Buyer)
-    BuyerAttested --> Cancelled: cancel_invoice (Supplier or Buyer)
-    BuyerAttested --> Financed: finance_invoice (First Lender Wins)
-    Financed --> Settled: settle_invoice (via Protocol 30 W... Address)
+    [*] --> Open: open_route (Merchant)
+    Open --> Cancelled: cancel_route (Merchant)
+    Open --> Paid: pay_muxed_route (via Protocol 30 W... Address)
     Cancelled --> [*]
-    Settled --> [*]
+    Paid --> [*]
 ```
