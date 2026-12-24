@@ -3,6 +3,7 @@
 pub mod errors;
 pub mod events;
 pub mod mux;
+pub mod oracle;
 pub mod poseidon;
 pub mod storage;
 pub mod types;
@@ -10,19 +11,22 @@ pub mod types;
 #[cfg(test)]
 mod tests;
 
-use soroban_sdk::{contract, contractimpl, token, Address, BytesN, Env, MuxedAddress};
+use soroban_sdk::{contract, contractimpl, token, Address, BytesN, Env, MuxedAddress, Vec};
 
 use errors::ClearMuxError;
 use events::{
     InvoiceAttested, InvoiceCancelledEvent, InvoiceFinanced, InvoiceRegistered, InvoiceSettled,
 };
 use mux::extract_verified_mux_id;
+use oracle::evaluate_fx_price_guard;
 use poseidon::{bytes32_to_field, poseidon2_hash_4, u128_to_field};
 use storage::{
     allocate_next_mux_id, bind_mux_id, bump_instance, has_invoice, load_stats,
     lookup_fingerprint_by_mux, read_invoice, save_stats, write_invoice,
 };
-use types::{DecodedMuxTarget, InvoiceRecord, InvoiceStatus, RegistryStats};
+use types::{
+    DecodedMuxTarget, GuardedFxQuote, InvoiceRecord, InvoiceStatus, RegistryStats, Sep40Asset,
+};
 
 /// Domain separation tags for Protocol 25 BN254 Poseidon2 commitments.
 pub const DOMAIN_INVOICE_FINGERPRINT: u32 = 0x434D_0001;
@@ -35,9 +39,6 @@ pub struct ClearMuxContract;
 impl ClearMuxContract {
     /// Computes a deterministic BN254 Poseidon2 invoice fingerprint using Protocol 25's
     /// native `poseidon2_permutation` host function.
-    ///
-    /// Plaintext invoice details (invoice number, buyer ref, face value, due date)
-    /// are never stored on-chain — only the resulting 32-byte commitment.
     pub fn compute_invoice_fingerprint(
         env: Env,
         invoice_ref_hash: BytesN<32>,
@@ -63,8 +64,7 @@ impl ClearMuxContract {
         ))
     }
 
-    /// Computes a salted BN254 Poseidon2 commitment over a lender's private financing terms
-    /// so competing lenders cannot see the winning lender's advance rate or discount fee.
+    /// Computes a salted BN254 Poseidon2 commitment over a lender's private financing terms.
     pub fn compute_terms_commitment(
         env: Env,
         fingerprint: BytesN<32>,
@@ -90,8 +90,7 @@ impl ClearMuxContract {
         ))
     }
 
-    /// Selective-disclosure audit helper: allows a winning lender or supplier to prove
-    /// to an authorized auditor off-chain/via simulation that `(advance_amount, fee_bps, salt)`
+    /// Selective-disclosure audit helper: verifies whether `(advance_amount, fee_bps, salt)`
     /// matches the on-chain `terms_commitment` stored for a financed invoice.
     pub fn verify_terms_commitment(
         env: Env,
@@ -108,6 +107,26 @@ impl ClearMuxContract {
         let computed =
             Self::compute_terms_commitment(env, fingerprint, advance_amount, fee_bps, salt)?;
         Ok(stored == computed)
+    }
+
+    /// Multi-Oracle SEP-40 / Reflector FX Price Guard:
+    /// Reads 1..=N SEP-40 oracle contracts, rejects stale feeds (`> max_staleness_secs`) or
+    /// divergent feeds (`spread_bps > max_deviation_bps`), and returns the median price.
+    pub fn quote_fx_price_guard(
+        env: Env,
+        oracles: Vec<Address>,
+        asset: Sep40Asset,
+        max_staleness_secs: u64,
+        max_deviation_bps: u32,
+    ) -> Result<GuardedFxQuote, ClearMuxError> {
+        bump_instance(&env);
+        evaluate_fx_price_guard(
+            &env,
+            &oracles,
+            &asset,
+            max_staleness_secs,
+            max_deviation_bps,
+        )
     }
 
     /// Step 1: Supplier registers an invoice's Poseidon2 fingerprint on-chain.
@@ -200,9 +219,7 @@ impl ClearMuxContract {
         Ok(record)
     }
 
-    /// Optional pre-financing cancellation: either the supplier or the buyer may cancel
-    /// a `Registered` or `BuyerAttested` invoice before any lender advances capital.
-    /// Once financed, cancellation is impossible.
+    /// Pre-financing cancellation by supplier or buyer.
     pub fn cancel_invoice(
         env: Env,
         caller: Address,
@@ -243,9 +260,6 @@ impl ClearMuxContract {
 
     /// Step 3: First lender to finance wins atomically and receives a dedicated
     /// Protocol 30 muxed contract repayment ID (`W...` address).
-    ///
-    /// Any second lender attempting to finance the same `fingerprint` is deterministically
-    /// rejected with `ClearMuxError::AlreadyFinanced` without learning Lender 1's terms.
     pub fn finance_invoice(
         env: Env,
         lender: Address,
@@ -254,55 +268,45 @@ impl ClearMuxContract {
         advance_amount: i128,
         terms_commitment: BytesN<32>,
     ) -> Result<InvoiceRecord, ClearMuxError> {
-        lender.require_auth();
-
-        if advance_amount <= 0 {
-            return Err(ClearMuxError::InvalidAmount);
-        }
-
-        let mut record = read_invoice(&env, &fingerprint).ok_or(ClearMuxError::InvoiceNotFound)?;
-
-        if lender == record.supplier || lender == record.buyer {
-            return Err(ClearMuxError::SamePartyNotAllowed);
-        }
-
-        match record.status {
-            InvoiceStatus::Financed => return Err(ClearMuxError::AlreadyFinanced),
-            InvoiceStatus::Settled => return Err(ClearMuxError::AlreadySettled),
-            InvoiceStatus::Cancelled => return Err(ClearMuxError::InvoiceCancelled),
-            InvoiceStatus::BuyerAttested => {}
-            _ => return Err(ClearMuxError::InvalidState),
-        }
-
-        let token_client = token::Client::new(&env, &token);
-        token_client.transfer(&lender, &record.supplier, &advance_amount);
-
-        let mux_id = allocate_next_mux_id(&env);
-
-        let now = env.ledger().timestamp();
-        record.status = InvoiceStatus::Financed;
-        record.financed_at = now;
-        record.lender = Some(lender.clone());
-        record.token = Some(token);
-        record.terms_commitment = Some(terms_commitment.clone());
-        record.repayment_mux_id = mux_id;
-
-        write_invoice(&env, &fingerprint, &record);
-        bind_mux_id(&env, mux_id, &fingerprint);
-
-        let mut stats = load_stats(&env);
-        stats.total_financed += 1;
-        save_stats(&env, &stats);
-
-        InvoiceFinanced {
-            fingerprint,
+        Self::execute_financing(
+            &env,
             lender,
+            fingerprint,
+            token,
+            advance_amount,
             terms_commitment,
-            repayment_mux_id: mux_id,
-        }
-        .publish(&env);
+        )
+    }
 
-        Ok(record)
+    /// Step 3 (FX-Guarded Variant): Verifies a live SEP-40 / Reflector oracle median &
+    /// staleness guard for non-USD emerging-market receivables before advancing capital.
+    pub fn finance_invoice_fx_guarded(
+        env: Env,
+        lender: Address,
+        fingerprint: BytesN<32>,
+        token: Address,
+        advance_amount: i128,
+        terms_commitment: BytesN<32>,
+        oracles: Vec<Address>,
+        fx_asset: Sep40Asset,
+        max_staleness_secs: u64,
+        max_deviation_bps: u32,
+    ) -> Result<InvoiceRecord, ClearMuxError> {
+        let _quote = evaluate_fx_price_guard(
+            &env,
+            &oracles,
+            &fx_asset,
+            max_staleness_secs,
+            max_deviation_bps,
+        )?;
+        Self::execute_financing(
+            &env,
+            lender,
+            fingerprint,
+            token,
+            advance_amount,
+            terms_commitment,
+        )
     }
 
     /// Step 4: Buyer settles the invoice by targeting its unique Protocol 30
@@ -368,8 +372,7 @@ impl ClearMuxContract {
         Ok(record)
     }
 
-    /// Protocol 30 CAP-0084 inspection helper: validates and extracts `(base_contract, mux_id)`
-    /// from a `W...` muxed contract address targeting this contract.
+    /// Protocol 30 CAP-0084 inspection helper.
     pub fn verify_mux_target(
         env: Env,
         muxed_destination: MuxedAddress,
@@ -399,5 +402,64 @@ impl ClearMuxContract {
     /// Returns aggregate registry counters.
     pub fn get_stats(env: Env) -> RegistryStats {
         load_stats(&env)
+    }
+
+    fn execute_financing(
+        env: &Env,
+        lender: Address,
+        fingerprint: BytesN<32>,
+        token: Address,
+        advance_amount: i128,
+        terms_commitment: BytesN<32>,
+    ) -> Result<InvoiceRecord, ClearMuxError> {
+        lender.require_auth();
+
+        if advance_amount <= 0 {
+            return Err(ClearMuxError::InvalidAmount);
+        }
+
+        let mut record = read_invoice(env, &fingerprint).ok_or(ClearMuxError::InvoiceNotFound)?;
+
+        if lender == record.supplier || lender == record.buyer {
+            return Err(ClearMuxError::SamePartyNotAllowed);
+        }
+
+        match record.status {
+            InvoiceStatus::Financed => return Err(ClearMuxError::AlreadyFinanced),
+            InvoiceStatus::Settled => return Err(ClearMuxError::AlreadySettled),
+            InvoiceStatus::Cancelled => return Err(ClearMuxError::InvoiceCancelled),
+            InvoiceStatus::BuyerAttested => {}
+            _ => return Err(ClearMuxError::InvalidState),
+        }
+
+        let token_client = token::Client::new(env, &token);
+        token_client.transfer(&lender, &record.supplier, &advance_amount);
+
+        let mux_id = allocate_next_mux_id(env);
+
+        let now = env.ledger().timestamp();
+        record.status = InvoiceStatus::Financed;
+        record.financed_at = now;
+        record.lender = Some(lender.clone());
+        record.token = Some(token);
+        record.terms_commitment = Some(terms_commitment.clone());
+        record.repayment_mux_id = mux_id;
+
+        write_invoice(env, &fingerprint, &record);
+        bind_mux_id(env, mux_id, &fingerprint);
+
+        let mut stats = load_stats(env);
+        stats.total_financed += 1;
+        save_stats(env, &stats);
+
+        InvoiceFinanced {
+            fingerprint,
+            lender,
+            terms_commitment,
+            repayment_mux_id: mux_id,
+        }
+        .publish(env);
+
+        Ok(record)
     }
 }
