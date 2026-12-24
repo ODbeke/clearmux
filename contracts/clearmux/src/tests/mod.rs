@@ -8,6 +8,7 @@ mod double_finance;
 mod lifecycle;
 mod multi_token;
 mod muxed_cap0084;
+mod oracle_fx_guard;
 mod poseidon_vectors;
 mod property_invariants;
 mod replay_protection;
