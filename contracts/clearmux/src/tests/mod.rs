@@ -1,17 +1,10 @@
 pub mod helpers;
 
-mod auditor_disclosure;
-mod auth_matrix;
-mod boundary_values;
-mod cancellation;
-mod double_finance;
-mod lifecycle;
-mod multi_token;
+mod auth_and_mismatch;
+mod cancellation_and_expiry;
+mod checkout_lifecycle;
+mod double_pay_guard;
 mod muxed_cap0084;
-mod oracle_fx_guard;
-mod poseidon_vectors;
+mod oracle_floor_guard;
+mod poseidon_splits;
 mod property_invariants;
-mod replay_protection;
-mod same_party_guards;
-mod stats_consistency;
-mod unregistered_lookups;

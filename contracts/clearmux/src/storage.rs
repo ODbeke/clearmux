@@ -1,10 +1,10 @@
-use soroban_sdk::{BytesN, Env};
+use soroban_sdk::Env;
 
-use crate::types::{DataKey, InvoiceRecord, RegistryStats};
+use crate::types::{CheckoutRoute, DataKey, RouterStats};
 
-/// Threshold (~30 days at ~5s ledgers) below which TTL is bumped.
+/// Bump threshold (~30 days at ~5s ledgers).
 const PERSISTENT_TTL_THRESHOLD: u32 = 518_400;
-/// Target TTL (~90 days at ~5s ledgers) so active 30-90 day trade invoices stay live.
+/// Extend target (~90 days at ~5s ledgers).
 const PERSISTENT_TTL_EXTEND_TO: u32 = 1_555_200;
 
 const INSTANCE_TTL_THRESHOLD: u32 = 103_680;
@@ -18,52 +18,25 @@ pub fn bump_instance(env: &Env) {
         .extend_ttl(INSTANCE_TTL_THRESHOLD, INSTANCE_TTL_EXTEND_TO);
 }
 
-pub fn has_invoice(env: &Env, fingerprint: &BytesN<32>) -> bool {
-    env.storage()
-        .persistent()
-        .has(&DataKey::Invoice(fingerprint.clone()))
-}
-
-pub fn read_invoice(env: &Env, fingerprint: &BytesN<32>) -> Option<InvoiceRecord> {
-    let key = DataKey::Invoice(fingerprint.clone());
-    let rec: Option<InvoiceRecord> = env.storage().persistent().get(&key);
-    if rec.is_some() {
+pub fn read_route(env: &Env, mux_id: u64) -> Option<CheckoutRoute> {
+    let key = DataKey::Route(mux_id);
+    let route: Option<CheckoutRoute> = env.storage().persistent().get(&key);
+    if route.is_some() {
         env.storage().persistent().extend_ttl(
             &key,
             PERSISTENT_TTL_THRESHOLD,
             PERSISTENT_TTL_EXTEND_TO,
         );
     }
-    rec
+    route
 }
 
-pub fn write_invoice(env: &Env, fingerprint: &BytesN<32>, record: &InvoiceRecord) {
-    let key = DataKey::Invoice(fingerprint.clone());
-    env.storage().persistent().set(&key, record);
+pub fn write_route(env: &Env, route: &CheckoutRoute) {
+    let key = DataKey::Route(route.mux_id);
+    env.storage().persistent().set(&key, route);
     env.storage()
         .persistent()
         .extend_ttl(&key, PERSISTENT_TTL_THRESHOLD, PERSISTENT_TTL_EXTEND_TO);
-}
-
-pub fn bind_mux_id(env: &Env, mux_id: u64, fingerprint: &BytesN<32>) {
-    let key = DataKey::MuxIndex(mux_id);
-    env.storage().persistent().set(&key, fingerprint);
-    env.storage()
-        .persistent()
-        .extend_ttl(&key, PERSISTENT_TTL_THRESHOLD, PERSISTENT_TTL_EXTEND_TO);
-}
-
-pub fn lookup_fingerprint_by_mux(env: &Env, mux_id: u64) -> Option<BytesN<32>> {
-    let key = DataKey::MuxIndex(mux_id);
-    let fp: Option<BytesN<32>> = env.storage().persistent().get(&key);
-    if fp.is_some() {
-        env.storage().persistent().extend_ttl(
-            &key,
-            PERSISTENT_TTL_THRESHOLD,
-            PERSISTENT_TTL_EXTEND_TO,
-        );
-    }
-    fp
 }
 
 pub fn allocate_next_mux_id(env: &Env) -> u64 {
@@ -77,20 +50,19 @@ pub fn allocate_next_mux_id(env: &Env) -> u64 {
     next
 }
 
-pub fn load_stats(env: &Env) -> RegistryStats {
+pub fn load_stats(env: &Env) -> RouterStats {
     env.storage()
         .instance()
         .get(&DataKey::Stats)
-        .unwrap_or(RegistryStats {
-            total_registered: 0,
-            total_attested: 0,
-            total_financed: 0,
-            total_settled: 0,
+        .unwrap_or(RouterStats {
+            total_opened: 0,
+            total_paid: 0,
             total_cancelled: 0,
+            total_volume_stroops: 0,
         })
 }
 
-pub fn save_stats(env: &Env, stats: &RegistryStats) {
+pub fn save_stats(env: &Env, stats: &RouterStats) {
     env.storage().instance().set(&DataKey::Stats, stats);
     bump_instance(env);
 }

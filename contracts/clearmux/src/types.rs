@@ -1,49 +1,44 @@
 use soroban_sdk::{contracttype, Address, BytesN, Symbol};
 
-/// Lifecycle state of a Poseidon2-committed invoice.
+/// Lifecycle state of a virtual Protocol 30 `W...` checkout route.
 #[contracttype]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u32)]
-pub enum InvoiceStatus {
-    Unregistered = 0,
-    Registered = 1,
-    BuyerAttested = 2,
-    Financed = 3,
-    Settled = 4,
-    Cancelled = 5,
+pub enum RouteStatus {
+    Unopened = 0,
+    Open = 1,
+    Paid = 2,
+    Cancelled = 3,
 }
 
-/// Public audit record stored under `DataKey::Invoice(fingerprint)`.
+/// On-chain record stored per 64-bit `mux_id`.
 ///
-/// Contains zero plaintext invoice numbers, buyer names, face values,
-/// or lender discount rates.
+/// Stores only the 32-byte BN254 Poseidon2 `split_commitment` — never the
+/// downstream recipient addresses or platform take-rate (`fee_bps`).
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct InvoiceRecord {
-    pub fingerprint: BytesN<32>,
-    pub supplier: Address,
-    pub buyer: Address,
-    pub status: InvoiceStatus,
-    pub due_date: u64,
-    pub registered_at: u64,
-    pub attested_at: u64,
-    pub financed_at: u64,
-    pub settled_at: u64,
-    pub lender: Option<Address>,
-    pub token: Option<Address>,
-    pub terms_commitment: Option<BytesN<32>>,
-    pub repayment_mux_id: u64,
+pub struct CheckoutRoute {
+    pub mux_id: u64,
+    pub merchant: Address,
+    pub token: Address,
+    pub expected_amount: i128,
+    pub min_usd_price_14dec: i128,
+    pub split_commitment: BytesN<32>,
+    pub status: RouteStatus,
+    pub created_at: u64,
+    pub expires_at: u64,
+    pub paid_at: u64,
+    pub payer: Option<Address>,
 }
 
-/// Aggregate registry lifecycle metrics.
+/// Aggregate router counters.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct RegistryStats {
-    pub total_registered: u64,
-    pub total_attested: u64,
-    pub total_financed: u64,
-    pub total_settled: u64,
+pub struct RouterStats {
+    pub total_opened: u64,
+    pub total_paid: u64,
     pub total_cancelled: u64,
+    pub total_volume_stroops: i128,
 }
 
 /// Decoded components of a Protocol 30 `MuxedAddress` targeting ClearMux.
@@ -70,7 +65,7 @@ pub struct Sep40PriceData {
     pub timestamp: u64,
 }
 
-/// Median-aggregated, staleness-checked FX oracle quote.
+/// Median-aggregated, staleness-checked FX/asset oracle quote.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GuardedFxQuote {
@@ -82,15 +77,12 @@ pub struct GuardedFxQuote {
     pub sources_checked: u32,
 }
 
-/// Contract storage keys.
-///
-/// Per Protocol 30 CAP-0084 guidelines, `MuxedAddress` is never used as a storage key;
-/// we index by the extracted `u64` mux identifier instead.
+/// Storage keys. Per CAP-0084, `MuxedAddress` is never used directly as a key;
+/// routes are indexed by their extracted `u64` mux ID.
 #[contracttype]
 #[derive(Clone)]
 pub enum DataKey {
-    Invoice(BytesN<32>),
-    MuxIndex(u64),
+    Route(u64),
     NextMuxId,
     Stats,
 }

@@ -1,45 +1,29 @@
 use soroban_sdk::{contractevent, Address, BytesN};
 
 #[contractevent]
-pub struct InvoiceRegistered {
+pub struct RouteOpened {
     #[topic]
-    pub fingerprint: BytesN<32>,
-    pub supplier: Address,
-    pub buyer: Address,
-    pub due_date: u64,
+    pub mux_id: u64,
+    pub merchant: Address,
+    pub token: Address,
+    pub expected_amount: i128,
+    pub split_commitment: BytesN<32>,
+    pub expires_at: u64,
 }
 
 #[contractevent]
-pub struct InvoiceAttested {
+pub struct RoutePaid {
     #[topic]
-    pub fingerprint: BytesN<32>,
-    pub buyer: Address,
-    pub attested_at: u64,
+    pub mux_id: u64,
+    pub payer: Address,
+    pub amount: i128,
+    pub paid_at: u64,
 }
 
 #[contractevent]
-pub struct InvoiceFinanced {
+pub struct RouteCancelledEvent {
     #[topic]
-    pub fingerprint: BytesN<32>,
-    pub lender: Address,
-    pub terms_commitment: BytesN<32>,
-    pub repayment_mux_id: u64,
-}
-
-#[contractevent]
-pub struct InvoiceSettled {
-    #[topic]
-    pub fingerprint: BytesN<32>,
-    pub buyer: Address,
-    pub lender: Address,
-    pub repayment_mux_id: u64,
-    pub settled_at: u64,
-}
-
-#[contractevent]
-pub struct InvoiceCancelledEvent {
-    #[topic]
-    pub fingerprint: BytesN<32>,
-    pub cancelled_by: Address,
+    pub mux_id: u64,
+    pub merchant: Address,
     pub cancelled_at: u64,
 }

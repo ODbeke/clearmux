@@ -11,107 +11,290 @@ pub mod types;
 #[cfg(test)]
 mod tests;
 
-use soroban_sdk::{contract, contractimpl, token, Address, BytesN, Env, MuxedAddress, Vec};
+use soroban_sdk::{
+    contract, contractimpl, token, xdr::ToXdr, Address, BytesN, Env, MuxedAddress, Vec,
+};
 
 use errors::ClearMuxError;
-use events::{
-    InvoiceAttested, InvoiceCancelledEvent, InvoiceFinanced, InvoiceRegistered, InvoiceSettled,
-};
+use events::{RouteCancelledEvent, RouteOpened, RoutePaid};
 use mux::extract_verified_mux_id;
 use oracle::evaluate_fx_price_guard;
 use poseidon::{bytes32_to_field, poseidon2_hash_4, u128_to_field};
 use storage::{
-    allocate_next_mux_id, bind_mux_id, bump_instance, has_invoice, load_stats,
-    lookup_fingerprint_by_mux, read_invoice, save_stats, write_invoice,
+    allocate_next_mux_id, bump_instance, load_stats, read_route, save_stats, write_route,
 };
 use types::{
-    DecodedMuxTarget, GuardedFxQuote, InvoiceRecord, InvoiceStatus, RegistryStats, Sep40Asset,
+    CheckoutRoute, DecodedMuxTarget, GuardedFxQuote, RouteStatus, RouterStats, Sep40Asset,
 };
 
-/// Domain separation tags for Protocol 25 BN254 Poseidon2 commitments.
-pub const DOMAIN_INVOICE_FINGERPRINT: u32 = 0x434D_0001;
-pub const DOMAIN_TERMS_COMMITMENT: u32 = 0x434D_0002;
+/// Domain separation tag for Protocol 25 BN254 Poseidon2 revenue-split commitments.
+pub const DOMAIN_SPLIT_COMMITMENT: u32 = 0x434D_3001;
+pub const MAX_BPS: u32 = 10_000;
 
 #[contract]
 pub struct ClearMuxContract;
 
 #[contractimpl]
 impl ClearMuxContract {
-    /// Computes a deterministic BN254 Poseidon2 invoice fingerprint using Protocol 25's
-    /// native `poseidon2_permutation` host function.
-    pub fn compute_invoice_fingerprint(
+    /// Computes a salted BN254 Poseidon2 commitment over `(primary_recipient, fee_recipient, fee_bps, salt)`
+    /// using Protocol 25's native `poseidon2_permutation` host function.
+    ///
+    /// While a `W...` checkout route is open, neither recipient wallet nor the merchant's
+    /// platform fee percentage (`fee_bps`) is exposed in contract storage.
+    pub fn compute_split_commitment(
         env: Env,
-        invoice_ref_hash: BytesN<32>,
-        buyer_ref_hash: BytesN<32>,
-        face_value_stroops: i128,
-        due_date: u64,
-    ) -> Result<BytesN<32>, ClearMuxError> {
-        if face_value_stroops <= 0 {
-            return Err(ClearMuxError::InvalidAmount);
-        }
-        let f_inv = bytes32_to_field(&env, &invoice_ref_hash);
-        let f_buyer = bytes32_to_field(&env, &buyer_ref_hash);
-        let f_amt = u128_to_field(&env, face_value_stroops as u128);
-        let f_due = u128_to_field(&env, due_date as u128);
-
-        Ok(poseidon2_hash_4(
-            &env,
-            DOMAIN_INVOICE_FINGERPRINT,
-            f_inv,
-            f_buyer,
-            f_amt,
-            f_due,
-        ))
-    }
-
-    /// Computes a salted BN254 Poseidon2 commitment over a lender's private financing terms.
-    pub fn compute_terms_commitment(
-        env: Env,
-        fingerprint: BytesN<32>,
-        advance_amount: i128,
+        primary_recipient: Address,
+        fee_recipient: Address,
         fee_bps: u32,
         salt: BytesN<32>,
     ) -> Result<BytesN<32>, ClearMuxError> {
-        if advance_amount <= 0 {
-            return Err(ClearMuxError::InvalidAmount);
+        if fee_bps > MAX_BPS {
+            return Err(ClearMuxError::InvalidAmountOrSplit);
         }
-        let f_fp = bytes32_to_field(&env, &fingerprint);
-        let f_adv = u128_to_field(&env, advance_amount as u128);
-        let f_fee = u128_to_field(&env, fee_bps as u128);
+        let p_digest = env.crypto().sha256(&primary_recipient.to_xdr(&env)).to_bytes();
+        let f_digest = env.crypto().sha256(&fee_recipient.to_xdr(&env)).to_bytes();
+
+        let f_primary = bytes32_to_field(&env, &p_digest);
+        let f_fee_rec = bytes32_to_field(&env, &f_digest);
+        let f_bps = u128_to_field(&env, fee_bps as u128);
         let f_salt = bytes32_to_field(&env, &salt);
 
         Ok(poseidon2_hash_4(
             &env,
-            DOMAIN_TERMS_COMMITMENT,
-            f_fp,
-            f_adv,
-            f_fee,
+            DOMAIN_SPLIT_COMMITMENT,
+            f_primary,
+            f_fee_rec,
+            f_bps,
             f_salt,
         ))
     }
 
-    /// Selective-disclosure audit helper: verifies whether `(advance_amount, fee_bps, salt)`
-    /// matches the on-chain `terms_commitment` stored for a financed invoice.
-    pub fn verify_terms_commitment(
+    /// Selective receipt verification: allows a merchant, contractor, or auditor with the salt
+    /// to prove on-chain that `(primary_recipient, fee_recipient, fee_bps, salt)` matches the
+    /// Poseidon2 commitment bound to `mux_id`.
+    pub fn verify_split_commitment(
         env: Env,
-        fingerprint: BytesN<32>,
-        advance_amount: i128,
+        mux_id: u64,
+        primary_recipient: Address,
+        fee_recipient: Address,
         fee_bps: u32,
         salt: BytesN<32>,
     ) -> Result<bool, ClearMuxError> {
-        let record = read_invoice(&env, &fingerprint).ok_or(ClearMuxError::InvoiceNotFound)?;
-        let stored = match record.terms_commitment {
-            Some(c) => c,
-            None => return Ok(false),
-        };
+        let route = read_route(&env, mux_id).ok_or(ClearMuxError::RouteNotFound)?;
         let computed =
-            Self::compute_terms_commitment(env, fingerprint, advance_amount, fee_bps, salt)?;
-        Ok(stored == computed)
+            Self::compute_split_commitment(env, primary_recipient, fee_recipient, fee_bps, salt)?;
+        Ok(route.split_commitment == computed)
     }
 
-    /// Multi-Oracle SEP-40 / Reflector FX Price Guard:
-    /// Reads 1..=N SEP-40 oracle contracts, rejects stale feeds (`> max_staleness_secs`) or
-    /// divergent feeds (`spread_bps > max_deviation_bps`), and returns the median price.
+    /// Step 1: Merchant opens a virtual checkout route and receives a dedicated 64-bit `mux_id`
+    /// corresponding to a Protocol 30 `W...` Muxed Contract Address (`CAP-0084`).
+    pub fn open_route(
+        env: Env,
+        merchant: Address,
+        token: Address,
+        expected_amount: i128,
+        split_commitment: BytesN<32>,
+        min_usd_price_14dec: i128,
+        expires_at: u64,
+    ) -> Result<CheckoutRoute, ClearMuxError> {
+        merchant.require_auth();
+
+        if expected_amount <= 0 || min_usd_price_14dec < 0 {
+            return Err(ClearMuxError::InvalidAmountOrSplit);
+        }
+
+        let now = env.ledger().timestamp();
+        if expires_at <= now {
+            return Err(ClearMuxError::RouteExpired);
+        }
+
+        let mux_id = allocate_next_mux_id(&env);
+        let route = CheckoutRoute {
+            mux_id,
+            merchant: merchant.clone(),
+            token: token.clone(),
+            expected_amount,
+            min_usd_price_14dec,
+            split_commitment: split_commitment.clone(),
+            status: RouteStatus::Open,
+            created_at: now,
+            expires_at,
+            paid_at: 0,
+            payer: None,
+        };
+
+        write_route(&env, &route);
+
+        let mut stats = load_stats(&env);
+        stats.total_opened += 1;
+        save_stats(&env, &stats);
+
+        RouteOpened {
+            mux_id,
+            merchant,
+            token,
+            expected_amount,
+            split_commitment,
+            expires_at,
+        }
+        .publish(&env);
+
+        Ok(route)
+    }
+
+    /// Step 2: Payer settles to the order's Protocol 30 `W...` Muxed Contract Address.
+    ///
+    /// In one atomic transaction, ClearMux:
+    /// 1. Extracts `(base_contract, mux_id)` from `muxed_destination` (`CAP-0084`).
+    /// 2. Refuses duplicate payment (`RouteAlreadyPaid`), expired routes, or token/amount mismatches.
+    /// 3. If `min_usd_price_14dec > 0`, queries SEP-40 / Reflector oracles and refuses stale or
+    ///    under-floor prices (`OraclePriceStale` / `BelowUsdFloor`).
+    /// 4. Verifies the Protocol 25 Poseidon2 split proof (`SplitProofInvalid` on 1-bps tampering).
+    /// 5. Splits funds directly `payer -> primary_recipient` and `payer -> fee_recipient` with
+    ///    zero contract custody.
+    #[allow(clippy::too_many_arguments)]
+    pub fn pay_muxed_route(
+        env: Env,
+        payer: Address,
+        muxed_destination: MuxedAddress,
+        token: Address,
+        amount: i128,
+        primary_recipient: Address,
+        fee_recipient: Address,
+        fee_bps: u32,
+        salt: BytesN<32>,
+        oracles: Vec<Address>,
+        fx_asset: Sep40Asset,
+        max_staleness_secs: u64,
+        max_deviation_bps: u32,
+    ) -> Result<CheckoutRoute, ClearMuxError> {
+        payer.require_auth();
+
+        if amount <= 0 || fee_bps > MAX_BPS {
+            return Err(ClearMuxError::InvalidAmountOrSplit);
+        }
+
+        let decoded = extract_verified_mux_id(&env, &muxed_destination)?;
+        let mux_id = decoded.mux_id;
+
+        let mut route = read_route(&env, mux_id).ok_or(ClearMuxError::RouteNotFound)?;
+
+        match route.status {
+            RouteStatus::Paid => return Err(ClearMuxError::RouteAlreadyPaid),
+            RouteStatus::Cancelled => return Err(ClearMuxError::RouteCancelled),
+            RouteStatus::Open => {}
+            RouteStatus::Unopened => return Err(ClearMuxError::InvalidState),
+        }
+
+        let now = env.ledger().timestamp();
+        if now > route.expires_at {
+            return Err(ClearMuxError::RouteExpired);
+        }
+        if route.token != token {
+            return Err(ClearMuxError::TokenMismatch);
+        }
+        if route.expected_amount != amount {
+            return Err(ClearMuxError::AmountMismatch);
+        }
+
+        // Enforce SEP-40 / Reflector live USD price floor when configured on the route
+        if route.min_usd_price_14dec > 0 {
+            let quote = evaluate_fx_price_guard(
+                &env,
+                &oracles,
+                &fx_asset,
+                max_staleness_secs,
+                max_deviation_bps,
+            )?;
+            if quote.median_price < route.min_usd_price_14dec {
+                return Err(ClearMuxError::BelowUsdFloor);
+            }
+        }
+
+        // Verify Protocol 25 BN254 Poseidon2 split pre-image
+        let computed = Self::compute_split_commitment(
+            env.clone(),
+            primary_recipient.clone(),
+            fee_recipient.clone(),
+            fee_bps,
+            salt,
+        )?;
+        if computed != route.split_commitment {
+            return Err(ClearMuxError::SplitProofInvalid);
+        }
+
+        // Atomic non-custodial revenue split
+        let fee_amount = (amount * (fee_bps as i128)) / (MAX_BPS as i128);
+        let primary_amount = amount - fee_amount;
+
+        let token_client = token::Client::new(&env, &token);
+        if primary_amount > 0 {
+            token_client.transfer(&payer, &primary_recipient, &primary_amount);
+        }
+        if fee_amount > 0 {
+            token_client.transfer(&payer, &fee_recipient, &fee_amount);
+        }
+
+        route.status = RouteStatus::Paid;
+        route.paid_at = now;
+        route.payer = Some(payer.clone());
+        write_route(&env, &route);
+
+        let mut stats = load_stats(&env);
+        stats.total_paid += 1;
+        stats.total_volume_stroops += amount;
+        save_stats(&env, &stats);
+
+        RoutePaid {
+            mux_id,
+            payer,
+            amount,
+            paid_at: now,
+        }
+        .publish(&env);
+
+        Ok(route)
+    }
+
+    /// Merchant voids an unpaid checkout route. Once paid, routes are immutable.
+    pub fn cancel_route(
+        env: Env,
+        merchant: Address,
+        mux_id: u64,
+    ) -> Result<CheckoutRoute, ClearMuxError> {
+        merchant.require_auth();
+
+        let mut route = read_route(&env, mux_id).ok_or(ClearMuxError::RouteNotFound)?;
+        if route.merchant != merchant {
+            return Err(ClearMuxError::UnauthorizedMerchant);
+        }
+
+        match route.status {
+            RouteStatus::Open => {}
+            RouteStatus::Paid => return Err(ClearMuxError::RouteAlreadyPaid),
+            RouteStatus::Cancelled => return Err(ClearMuxError::RouteCancelled),
+            RouteStatus::Unopened => return Err(ClearMuxError::InvalidState),
+        }
+
+        let now = env.ledger().timestamp();
+        route.status = RouteStatus::Cancelled;
+        write_route(&env, &route);
+
+        let mut stats = load_stats(&env);
+        stats.total_cancelled += 1;
+        save_stats(&env, &stats);
+
+        RouteCancelledEvent {
+            mux_id,
+            merchant,
+            cancelled_at: now,
+        }
+        .publish(&env);
+
+        Ok(route)
+    }
+
+    /// Multi-Oracle SEP-40 / Reflector Price & Staleness Guard.
     pub fn quote_fx_price_guard(
         env: Env,
         oracles: Vec<Address>,
@@ -129,250 +312,7 @@ impl ClearMuxContract {
         )
     }
 
-    /// Step 1: Supplier registers an invoice's Poseidon2 fingerprint on-chain.
-    pub fn register_invoice(
-        env: Env,
-        supplier: Address,
-        buyer: Address,
-        fingerprint: BytesN<32>,
-        due_date: u64,
-    ) -> Result<InvoiceRecord, ClearMuxError> {
-        supplier.require_auth();
-
-        if supplier == buyer {
-            return Err(ClearMuxError::SamePartyNotAllowed);
-        }
-        if has_invoice(&env, &fingerprint) {
-            return Err(ClearMuxError::InvoiceAlreadyRegistered);
-        }
-
-        let now = env.ledger().timestamp();
-        let record = InvoiceRecord {
-            fingerprint: fingerprint.clone(),
-            supplier: supplier.clone(),
-            buyer: buyer.clone(),
-            status: InvoiceStatus::Registered,
-            due_date,
-            registered_at: now,
-            attested_at: 0,
-            financed_at: 0,
-            settled_at: 0,
-            lender: None,
-            token: None,
-            terms_commitment: None,
-            repayment_mux_id: 0,
-        };
-
-        write_invoice(&env, &fingerprint, &record);
-
-        let mut stats = load_stats(&env);
-        stats.total_registered += 1;
-        save_stats(&env, &stats);
-
-        InvoiceRegistered {
-            fingerprint,
-            supplier,
-            buyer,
-            due_date,
-        }
-        .publish(&env);
-
-        Ok(record)
-    }
-
-    /// Step 2: Buyer attests that the committed invoice is genuine and payable.
-    pub fn attest_invoice(
-        env: Env,
-        buyer: Address,
-        fingerprint: BytesN<32>,
-    ) -> Result<InvoiceRecord, ClearMuxError> {
-        buyer.require_auth();
-
-        let mut record = read_invoice(&env, &fingerprint).ok_or(ClearMuxError::InvoiceNotFound)?;
-
-        if record.buyer != buyer {
-            return Err(ClearMuxError::UnauthorizedParty);
-        }
-        if record.status == InvoiceStatus::Cancelled {
-            return Err(ClearMuxError::InvoiceCancelled);
-        }
-        if record.status != InvoiceStatus::Registered {
-            return Err(ClearMuxError::InvalidState);
-        }
-
-        let now = env.ledger().timestamp();
-        record.status = InvoiceStatus::BuyerAttested;
-        record.attested_at = now;
-        write_invoice(&env, &fingerprint, &record);
-
-        let mut stats = load_stats(&env);
-        stats.total_attested += 1;
-        save_stats(&env, &stats);
-
-        InvoiceAttested {
-            fingerprint,
-            buyer,
-            attested_at: now,
-        }
-        .publish(&env);
-
-        Ok(record)
-    }
-
-    /// Pre-financing cancellation by supplier or buyer.
-    pub fn cancel_invoice(
-        env: Env,
-        caller: Address,
-        fingerprint: BytesN<32>,
-    ) -> Result<InvoiceRecord, ClearMuxError> {
-        caller.require_auth();
-
-        let mut record = read_invoice(&env, &fingerprint).ok_or(ClearMuxError::InvoiceNotFound)?;
-        if caller != record.supplier && caller != record.buyer {
-            return Err(ClearMuxError::UnauthorizedParty);
-        }
-
-        match record.status {
-            InvoiceStatus::Registered | InvoiceStatus::BuyerAttested => {}
-            InvoiceStatus::Financed => return Err(ClearMuxError::AlreadyFinanced),
-            InvoiceStatus::Settled => return Err(ClearMuxError::AlreadySettled),
-            InvoiceStatus::Cancelled => return Err(ClearMuxError::InvoiceCancelled),
-            InvoiceStatus::Unregistered => return Err(ClearMuxError::InvalidState),
-        }
-
-        let now = env.ledger().timestamp();
-        record.status = InvoiceStatus::Cancelled;
-        write_invoice(&env, &fingerprint, &record);
-
-        let mut stats = load_stats(&env);
-        stats.total_cancelled += 1;
-        save_stats(&env, &stats);
-
-        InvoiceCancelledEvent {
-            fingerprint,
-            cancelled_by: caller,
-            cancelled_at: now,
-        }
-        .publish(&env);
-
-        Ok(record)
-    }
-
-    /// Step 3: First lender to finance wins atomically and receives a dedicated
-    /// Protocol 30 muxed contract repayment ID (`W...` address).
-    pub fn finance_invoice(
-        env: Env,
-        lender: Address,
-        fingerprint: BytesN<32>,
-        token: Address,
-        advance_amount: i128,
-        terms_commitment: BytesN<32>,
-    ) -> Result<InvoiceRecord, ClearMuxError> {
-        Self::execute_financing(
-            &env,
-            lender,
-            fingerprint,
-            token,
-            advance_amount,
-            terms_commitment,
-        )
-    }
-
-    /// Step 3 (FX-Guarded Variant): Verifies a live SEP-40 / Reflector oracle median &
-    /// staleness guard for non-USD emerging-market receivables before advancing capital.
-    pub fn finance_invoice_fx_guarded(
-        env: Env,
-        lender: Address,
-        fingerprint: BytesN<32>,
-        token: Address,
-        advance_amount: i128,
-        terms_commitment: BytesN<32>,
-        oracles: Vec<Address>,
-        fx_asset: Sep40Asset,
-        max_staleness_secs: u64,
-        max_deviation_bps: u32,
-    ) -> Result<InvoiceRecord, ClearMuxError> {
-        let _quote = evaluate_fx_price_guard(
-            &env,
-            &oracles,
-            &fx_asset,
-            max_staleness_secs,
-            max_deviation_bps,
-        )?;
-        Self::execute_financing(
-            &env,
-            lender,
-            fingerprint,
-            token,
-            advance_amount,
-            terms_commitment,
-        )
-    }
-
-    /// Step 4: Buyer settles the invoice by targeting its unique Protocol 30
-    /// Muxed Contract Address (`W...`), which encodes `(contract_id, repayment_mux_id)`.
-    pub fn settle_invoice(
-        env: Env,
-        buyer: Address,
-        muxed_destination: MuxedAddress,
-        token: Address,
-        repayment_amount: i128,
-    ) -> Result<InvoiceRecord, ClearMuxError> {
-        buyer.require_auth();
-
-        if repayment_amount <= 0 {
-            return Err(ClearMuxError::InvalidAmount);
-        }
-
-        let decoded = extract_verified_mux_id(&env, &muxed_destination)?;
-        let mux_id = decoded.mux_id;
-
-        let fingerprint =
-            lookup_fingerprint_by_mux(&env, mux_id).ok_or(ClearMuxError::MuxIdNotFound)?;
-
-        let mut record = read_invoice(&env, &fingerprint).ok_or(ClearMuxError::InvoiceNotFound)?;
-
-        if record.buyer != buyer {
-            return Err(ClearMuxError::UnauthorizedParty);
-        }
-        if record.status == InvoiceStatus::Settled {
-            return Err(ClearMuxError::AlreadySettled);
-        }
-        if record.status != InvoiceStatus::Financed {
-            return Err(ClearMuxError::InvalidState);
-        }
-
-        let expected_token = record.token.clone().ok_or(ClearMuxError::InvalidState)?;
-        if expected_token != token {
-            return Err(ClearMuxError::TokenMismatch);
-        }
-        let winning_lender = record.lender.clone().ok_or(ClearMuxError::InvalidState)?;
-
-        let token_client = token::Client::new(&env, &token);
-        token_client.transfer(&buyer, &winning_lender, &repayment_amount);
-
-        let now = env.ledger().timestamp();
-        record.status = InvoiceStatus::Settled;
-        record.settled_at = now;
-        write_invoice(&env, &fingerprint, &record);
-
-        let mut stats = load_stats(&env);
-        stats.total_settled += 1;
-        save_stats(&env, &stats);
-
-        InvoiceSettled {
-            fingerprint,
-            buyer,
-            lender: winning_lender,
-            repayment_mux_id: mux_id,
-            settled_at: now,
-        }
-        .publish(&env);
-
-        Ok(record)
-    }
-
-    /// Protocol 30 CAP-0084 inspection helper.
+    /// Protocol 30 CAP-0084 `W...` address validator and decoder.
     pub fn verify_mux_target(
         env: Env,
         muxed_destination: MuxedAddress,
@@ -381,85 +321,20 @@ impl ClearMuxContract {
         extract_verified_mux_id(&env, &muxed_destination)
     }
 
-    /// O(1) pre-flight uniqueness check for any lender.
-    pub fn check_status(env: Env, fingerprint: BytesN<32>) -> InvoiceStatus {
-        read_invoice(&env, &fingerprint)
+    /// O(1) checkout route status lookup.
+    pub fn check_route_status(env: Env, mux_id: u64) -> RouteStatus {
+        read_route(&env, mux_id)
             .map(|r| r.status)
-            .unwrap_or(InvoiceStatus::Unregistered)
+            .unwrap_or(RouteStatus::Unopened)
     }
 
-    /// Returns the public audit record for an invoice fingerprint.
-    pub fn get_invoice(env: Env, fingerprint: BytesN<32>) -> Option<InvoiceRecord> {
-        read_invoice(&env, &fingerprint)
+    /// Returns the public checkout route metadata (never exposes recipients or split bps).
+    pub fn get_route(env: Env, mux_id: u64) -> Option<CheckoutRoute> {
+        read_route(&env, mux_id)
     }
 
-    /// Looks up an invoice record by its Protocol 30 muxed repayment ID.
-    pub fn get_invoice_by_mux_id(env: Env, mux_id: u64) -> Option<InvoiceRecord> {
-        let fingerprint = lookup_fingerprint_by_mux(&env, mux_id)?;
-        read_invoice(&env, &fingerprint)
-    }
-
-    /// Returns aggregate registry counters.
-    pub fn get_stats(env: Env) -> RegistryStats {
+    /// Returns aggregate router statistics.
+    pub fn get_stats(env: Env) -> RouterStats {
         load_stats(&env)
-    }
-
-    fn execute_financing(
-        env: &Env,
-        lender: Address,
-        fingerprint: BytesN<32>,
-        token: Address,
-        advance_amount: i128,
-        terms_commitment: BytesN<32>,
-    ) -> Result<InvoiceRecord, ClearMuxError> {
-        lender.require_auth();
-
-        if advance_amount <= 0 {
-            return Err(ClearMuxError::InvalidAmount);
-        }
-
-        let mut record = read_invoice(env, &fingerprint).ok_or(ClearMuxError::InvoiceNotFound)?;
-
-        if lender == record.supplier || lender == record.buyer {
-            return Err(ClearMuxError::SamePartyNotAllowed);
-        }
-
-        match record.status {
-            InvoiceStatus::Financed => return Err(ClearMuxError::AlreadyFinanced),
-            InvoiceStatus::Settled => return Err(ClearMuxError::AlreadySettled),
-            InvoiceStatus::Cancelled => return Err(ClearMuxError::InvoiceCancelled),
-            InvoiceStatus::BuyerAttested => {}
-            _ => return Err(ClearMuxError::InvalidState),
-        }
-
-        let token_client = token::Client::new(env, &token);
-        token_client.transfer(&lender, &record.supplier, &advance_amount);
-
-        let mux_id = allocate_next_mux_id(env);
-
-        let now = env.ledger().timestamp();
-        record.status = InvoiceStatus::Financed;
-        record.financed_at = now;
-        record.lender = Some(lender.clone());
-        record.token = Some(token);
-        record.terms_commitment = Some(terms_commitment.clone());
-        record.repayment_mux_id = mux_id;
-
-        write_invoice(env, &fingerprint, &record);
-        bind_mux_id(env, mux_id, &fingerprint);
-
-        let mut stats = load_stats(env);
-        stats.total_financed += 1;
-        save_stats(env, &stats);
-
-        InvoiceFinanced {
-            fingerprint,
-            lender,
-            terms_commitment,
-            repayment_mux_id: mux_id,
-        }
-        .publish(env);
-
-        Ok(record)
     }
 }
