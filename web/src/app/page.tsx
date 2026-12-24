@@ -5,6 +5,7 @@ import { Sparkles } from "lucide-react";
 import initialProof from "@/data/testnet-proof.json";
 import { AuditorDisclosurePanel } from "@/components/AuditorDisclosurePanel";
 import { FooterBar } from "@/components/FooterBar";
+import { FxOracleAndEventsPanel } from "@/components/FxOracleAndEventsPanel";
 import { HeaderBar } from "@/components/HeaderBar";
 import { LifecycleTimeline } from "@/components/LifecycleTimeline";
 import { LiveDemoRunnerCard } from "@/components/LiveDemoRunnerCard";
@@ -13,6 +14,7 @@ import { MuxedAddressWorkbench } from "@/components/MuxedAddressWorkbench";
 import { PrivacySplitPanel } from "@/components/PrivacySplitPanel";
 import { RpcInspectorPanel } from "@/components/RpcInspectorPanel";
 import { StatsGrid } from "@/components/StatsGrid";
+import { WalletSignPanel } from "@/components/WalletSignPanel";
 import type { ProofData, RegistryStats, WalletState } from "@/types/clearmux";
 
 export default function ClearMuxPage() {
@@ -55,7 +57,7 @@ export default function ClearMuxPage() {
             <div className="inline-flex items-center gap-2 text-xs text-cyan-300 bg-cyan-500/10 border border-cyan-500/20 px-3 py-1 rounded-full">
               <Sparkles className="w-3.5 h-3.5" />
               <span>
-                Protocol 25 BN254 Poseidon2 + Protocol 30 W... Muxed Contracts
+                Protocol 25 Poseidon2 · Protocol 30 W... Muxed · Reflector SEP-40
               </span>
             </div>
             <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-white leading-tight">
@@ -69,12 +71,10 @@ export default function ClearMuxPage() {
               working capital. ClearMux commits each invoice via{" "}
               <strong className="text-white">
                 Protocol 25&apos;s native BN254 Poseidon2 host function
-              </strong>{" "}
-              so competing lenders get an instant{" "}
-              <span className="mono text-rose-300">AlreadyFinanced</span> proof
-              without seeing amounts or discount rates, supports selective
-              auditor disclosure, and routes buyer repayments through one
-              contract using{" "}
+              </strong>
+              , guards cross-currency receivables with{" "}
+              <strong className="text-white">Reflector SEP-40 FX Oracles</strong>
+              , and routes buyer repayments through one contract using{" "}
               <strong className="text-white">
                 Protocol 30 Muxed Contract Addresses (
                 <span className="mono">W...</span>)
@@ -90,8 +90,16 @@ export default function ClearMuxPage() {
           </div>
         </section>
 
+        <WalletSignPanel
+          wallet={wallet}
+          contractId={proof.contractId}
+          rpcUrl={proof.rpcUrl}
+          defaultBuyer={proof.actors.buyer}
+        />
+
         <PrivacySplitPanel proof={proof} />
         <LifecycleTimeline proof={proof} />
+        <FxOracleAndEventsPanel refreshKey={proof.generatedAt} />
         <AuditorDisclosurePanel proof={proof} />
         <MuxedAddressWorkbench
           defaultContractId={proof.contractId}
