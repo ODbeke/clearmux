@@ -13,7 +13,7 @@ export const RPC_URL =
   process.env.STELLAR_RPC_URL || "https://soroban-testnet.stellar.org";
 export const CONTRACT_ID =
   process.env.CLEARMUX_CONTRACT_ID ||
-  "CDXVZFZSL3GHBZM7G5YIROSJWYQIHMBTMC6B6FUEJ47IOIWUZ2XVJRSO";
+  "CC44DRYFXTYANS7GVJFRWF6RL5X6TKDAIS5RTN2A45R7Y4FGQS27IGY5";
 export const TOKEN_ID =
   process.env.CLEARMUX_TOKEN_ID ||
   "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
@@ -26,6 +26,7 @@ export const STATUS_LABELS: Record<number, string> = {
   2: "BuyerAttested",
   3: "Financed",
   4: "Settled",
+  5: "Cancelled",
 };
 
 export function encodeMuxedContractAddress(
@@ -41,6 +42,8 @@ export function encodeMuxedContractAddress(
 export function decodeMuxedContractAddress(wAddress: string): {
   contractId: string;
   muxId: number;
+  contractHashHex: string;
+  muxIdHex: string;
 } {
   if (!StrKey.isValidMuxedContract(wAddress)) {
     throw new Error("Not a valid Protocol 30 W... muxed contract address");
@@ -48,7 +51,12 @@ export function decodeMuxedContractAddress(wAddress: string): {
   const decoded = Buffer.from(StrKey.decodeMuxedContract(wAddress));
   const contractId = StrKey.encodeContract(decoded.subarray(0, 32));
   const muxId = Number(decoded.readBigUInt64BE(32));
-  return { contractId, muxId };
+  return {
+    contractId,
+    muxId,
+    contractHashHex: decoded.subarray(0, 32).toString("hex"),
+    muxIdHex: decoded.subarray(32, 40).toString("hex"),
+  };
 }
 
 export async function simulateContractRead(
