@@ -1,57 +1,60 @@
 {
   "network": "Stellar Testnet (Protocol 30 Bell)",
   "rpcUrl": "https://soroban-testnet.stellar.org",
-  "contractId": "CDXVZFZSL3GHBZM7G5YIROSJWYQIHMBTMC6B6FUEJ47IOIWUZ2XVJRSO",
+  "contractId": "CC44DRYFXTYANS7GVJFRWF6RL5X6TKDAIS5RTN2A45R7Y4FGQS27IGY5",
   "tokenId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
-  "generatedAt": "2026-12-24T03:48:10.262Z",
+  "generatedAt": "2026-12-24T04:08:41.388Z",
   "invoiceDemo": {
-    "offChainRef": "INV-NG-2026-8822",
+    "offChainRef": "INV-NG-2026-9474",
     "buyerEntity": "LAGOS-AGRO-DISTRIBUTORS-LTD",
     "faceValueXlm": "100.00",
     "advanceAXlm": "95.00",
+    "advanceAStroops": "950000000",
     "feeBpsA": 500,
-    "poseidon2Fingerprint": "0x2aafc00e5460a212bf8aa5df6a8dd1f142a6a9a245e25967e3a918f55e40b413",
-    "termsCommitmentA": "0x1fe8b144b2bef37caf1719336aa98f178b68af05764810b08f480dd48b76f063",
+    "auditorSaltHex": "0x13786e27c12a5a045677051765d4ef48f2b00cf0d1430a43b6e24fd60daf5e82",
+    "poseidon2Fingerprint": "0x2c96160ac4044f3e013dfcd7536a38986bfb4fb76e3bfa930581e8e84ee23b79",
+    "termsCommitmentA": "0x19ec420b2efd89c168d8e7d6192e827197eb427837c3ea1f14d371e262f74ba3",
     "repaymentMuxId": 100001,
-    "muxedContractAddress": "WDXVZFZSL3GHBZM7G5YIROSJWYQIHMBTMC6B6FUEJ47IOIWUZ2XVIAAAAAAAAAMGUGNQS"
+    "muxedContractAddress": "WC44DRYFXTYANS7GVJFRWF6RL5X6TKDAIS5RTN2A45R7Y4FGQS27IAAAAAAAAAMGUHXKC"
   },
   "actors": {
-    "supplier": "GBXETQAKO6IKUEHICRYHKHIE4T5BSVC5YBXL6LORFHDZDPHTHTZXEDTA",
-    "buyer": "GBKVSUCWIRIUFLYBVRDYYPOBKO2CA6A67UD2DD4JXRZYM5O5UCBZFPMF",
-    "lenderA": "GBUAF3VZNBA5GADQS4TV7PHWJSZ5UVEQXNTOXMMJBJP4YOULPRHZCTG4",
-    "lenderB": "GDYKAR6VNPRVWQHKQ3JC7UPFKYD2OU4K5A6BY2ASV5CYMTWFWVA4QA3X"
+    "supplier": "GCSH3VFVYNK4WRG55CRRXOEMRRCALUC76JJ6P6FRQVEMGDHTN76MFOBV",
+    "buyer": "GAXI32FINXKA2OPLEEU5AAM4ZAQDEQRVU6CCLTJAXSVYU53EOAEZR6JX",
+    "lenderA": "GDVCTXU6KPOWKUIG4G7ZNVO3B5NCR7GXR4YCRIK532JBG55OF4XR4C5Z",
+    "lenderB": "GDFPDUHTPWHSXH5MOD3KVVEDQJMKUE5ILU3LGSTOSWJO7CI32I3BSPXK"
   },
   "transactions": {
     "register": {
-      "hash": "c5ded2ae25541277ec8f746bb9342de2b0905bd2cc1de25d49794e016dcc4f9c",
-      "ledger": 6412082,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/c5ded2ae25541277ec8f746bb9342de2b0905bd2cc1de25d49794e016dcc4f9c"
+      "hash": "b9b5bb2133fc9ce437f475dbc1279eafad06d4952f4bf45b7d7418ced5e6b4cb",
+      "ledger": 6412329,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/b9b5bb2133fc9ce437f475dbc1279eafad06d4952f4bf45b7d7418ced5e6b4cb"
     },
     "attest": {
-      "hash": "9c5c2184bcac4dcf9c7c47d355523169239c64a5ac0ddd77690e365f81464b31",
-      "ledger": 6412083,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/9c5c2184bcac4dcf9c7c47d355523169239c64a5ac0ddd77690e365f81464b31"
+      "hash": "570304ab71dcb5a2dc8d60fdb6263ef497760909c165ccb27b883b5fbb82f056",
+      "ledger": 6412330,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/570304ab71dcb5a2dc8d60fdb6263ef497760909c165ccb27b883b5fbb82f056"
     },
     "financeByLenderA": {
-      "hash": "7482741db44e7246160d6fad708cc57fa6818313f7db0c8d8b8020cf027655c6",
-      "ledger": 6412084,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/7482741db44e7246160d6fad708cc57fa6818313f7db0c8d8b8020cf027655c6"
+      "hash": "f291b4161d2217c90b7918a34b9b789b1edd13244f6362925c2c2593a0e3ca2e",
+      "ledger": 6412331,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/f291b4161d2217c90b7918a34b9b789b1edd13244f6362925c2c2593a0e3ca2e"
     },
     "doubleFinanceBlockedForLenderB": {
       "status": "REJECTED_ON_CHAIN",
       "contractError": "Error(Contract, #4) — ClearMuxError::AlreadyFinanced"
     },
     "settleViaMuxedContract": {
-      "hash": "302e5377b5337b4402236f89c457f40dccde01f6f0516dd8efbfefe8386e02b8",
-      "ledger": 6412086,
-      "muxedContractAddress": "WDXVZFZSL3GHBZM7G5YIROSJWYQIHMBTMC6B6FUEJ47IOIWUZ2XVIAAAAAAAAAMGUGNQS",
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/302e5377b5337b4402236f89c457f40dccde01f6f0516dd8efbfefe8386e02b8"
+      "hash": "19c818488da2f9d834b104bdf364b390490df7075fe61c794c8c6d98cc31c141",
+      "ledger": 6412332,
+      "muxedContractAddress": "WC44DRYFXTYANS7GVJFRWF6RL5X6TKDAIS5RTN2A45R7Y4FGQS27IAAAAAAAAAMGUHXKC",
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/19c818488da2f9d834b104bdf364b390490df7075fe61c794c8c6d98cc31c141"
     }
   },
   "registryStats": {
     "totalRegistered": 1,
     "totalAttested": 1,
     "totalFinanced": 1,
-    "totalSettled": 1
+    "totalSettled": 1,
+    "totalCancelled": 0
   }
 }
