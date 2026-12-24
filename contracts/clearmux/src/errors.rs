@@ -29,4 +29,10 @@ pub enum ClearMuxError {
     UnauthorizedParty = 11,
     /// Invoice has been cancelled prior to financing.
     InvoiceCancelled = 12,
+    /// SEP-40 oracle returned `None` or zero/negative price, or empty oracle list supplied.
+    OraclePriceUnavailable = 13,
+    /// SEP-40 oracle observation is older than `max_staleness_secs`.
+    OraclePriceStale = 14,
+    /// Multi-oracle price spread exceeds `max_deviation_bps`.
+    OracleDeviationTooHigh = 15,
 }

@@ -1,4 +1,4 @@
-use soroban_sdk::{contracttype, Address, BytesN};
+use soroban_sdk::{contracttype, Address, BytesN, Symbol};
 
 /// Lifecycle state of a Poseidon2-committed invoice.
 #[contracttype]
@@ -52,6 +52,34 @@ pub struct RegistryStats {
 pub struct DecodedMuxTarget {
     pub base_contract: Address,
     pub mux_id: u64,
+}
+
+/// SEP-40 / Reflector compatible asset identifier.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Sep40Asset {
+    Stellar(Address),
+    Other(Symbol),
+}
+
+/// SEP-40 / Reflector `lastprice` return payload.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Sep40PriceData {
+    pub price: i128,
+    pub timestamp: u64,
+}
+
+/// Median-aggregated, staleness-checked FX oracle quote.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GuardedFxQuote {
+    pub median_price: i128,
+    pub min_price: i128,
+    pub max_price: i128,
+    pub spread_bps: u32,
+    pub oldest_timestamp: u64,
+    pub sources_checked: u32,
 }
 
 /// Contract storage keys.
