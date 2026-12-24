@@ -13,20 +13,20 @@ const files = fs
   .filter((f) => f.endsWith(".json"))
   .sort();
 
-assert.ok(files.length >= 4, "Expected at least 4 trade-finance scenarios");
+assert.ok(files.length >= 3, "Expected at least 3 checkout route presets");
 
 const seenMuxIds = new Set();
 
 for (const file of files) {
   const data = JSON.parse(fs.readFileSync(path.join(SCENARIOS_DIR, file), "utf8"));
-  const face = BigInt(data.faceValueStroops);
-  const adv = BigInt(data.advanceStroops);
-  assert.ok(face > 0n && adv > 0n && adv < face, `Invalid amounts in ${file}`);
-  assert.ok(!seenMuxIds.has(data.assignedMuxId), `Duplicate mux_id in ${file}`);
-  seenMuxIds.add(data.assignedMuxId);
+  const amt = BigInt(data.amountStroops);
+  assert.ok(amt > 0n, `Invalid amount in ${file}`);
+  assert.ok(data.feeBps >= 0 && data.feeBps <= 10000, `Invalid feeBps in ${file}`);
+  assert.ok(!seenMuxIds.has(data.muxId), `Duplicate muxId in ${file}`);
+  seenMuxIds.add(data.muxId);
 
-  const wAddr = encodeMuxedContractAddress(CONTRACT_ID, data.assignedMuxId);
+  const wAddr = encodeMuxedContractAddress(CONTRACT_ID, data.muxId);
   const decoded = decodeMuxedContractAddress(wAddr);
-  assert.equal(decoded.muxId, data.assignedMuxId);
-  console.log(`[OK] ${data.scenarioId} -> ${wAddr}`);
+  assert.equal(decoded.muxId, data.muxId);
+  console.log(`[OK] ${data.presetId} -> ${wAddr}`);
 }

@@ -13,13 +13,27 @@ export const clearMuxContract = new Contract(CONTRACT_ID);
 export const tokenContract = new Contract(TOKEN_ID);
 
 export async function fundAccount(publicKey, label = "Account") {
-  const res = await fetch(
-    `https://friendbot.stellar.org?addr=${encodeURIComponent(publicKey)}`
-  );
-  if (!res.ok) {
-    throw new Error(`Friendbot failed for ${label} (${publicKey}): ${res.status}`);
+  const endpoints = [
+    `https://horizon-testnet.stellar.org/friendbot?addr=${encodeURIComponent(publicKey)}`,
+    `https://friendbot.stellar.org?addr=${encodeURIComponent(publicKey)}`,
+  ];
+  let lastErr;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    for (const url of endpoints) {
+      try {
+        const res = await fetch(url);
+        if (res.ok) {
+          await res.json();
+          return;
+        }
+        lastErr = new Error(`HTTP ${res.status} from ${url}`);
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    await new Promise((r) => setTimeout(r, 700 * attempt));
   }
-  await res.json();
+  throw new Error(`Friendbot failed for ${label} (${publicKey}): ${lastErr}`);
 }
 
 export async function simulateRead(sourcePublicKey, targetContract, method, args = []) {

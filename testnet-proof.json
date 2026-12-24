@@ -1,60 +1,58 @@
 {
   "network": "Stellar Testnet (Protocol 30 Bell)",
   "rpcUrl": "https://soroban-testnet.stellar.org",
-  "contractId": "CDTRVFTFCQ5GOD5JVFTEC3HY2MXJFEBRTUUPDE7AP4ED7UFOTR3YLM7B",
+  "contractId": "CBW4RDZVMWM4GXWFXNT7UVZNRS2LZMZCQSC7WOOBFZL76CYGWNHG3JYD",
   "tokenId": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
-  "generatedAt": "2026-12-24T04:36:18.529Z",
-  "invoiceDemo": {
-    "offChainRef": "INV-NG-2026-8013",
-    "buyerEntity": "LAGOS-AGRO-DISTRIBUTORS-LTD",
-    "faceValueXlm": "100.00",
-    "advanceAXlm": "95.00",
-    "advanceAStroops": "950000000",
-    "feeBpsA": 500,
-    "auditorSaltHex": "0xbb4627d8bbb75aa29d1c4377f5db0251d8b7902c94f608b57a8ac59d413d452b",
-    "poseidon2Fingerprint": "0x27b2759876ce51a8f7965b1280bea1c9c4b14f24cb07269c8b3e116aa7c3369f",
-    "termsCommitmentA": "0x03461c2e9190d93533c2cfcbda4ba05edd7dbbccf5a2433f3b1d03fe05faa40c",
-    "repaymentMuxId": 100001,
-    "muxedContractAddress": "WDTRVFTFCQ5GOD5JVFTEC3HY2MXJFEBRTUUPDE7AP4ED7UFOTR3YKAAAAAAAAAMGUF3KW"
+  "oracleId": "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
+  "generatedAt": "2026-12-24T08:39:13.315Z",
+  "route": {
+    "orderLabel": "ORD-2026-9268",
+    "muxId": 100001,
+    "muxedAddress": "WBW4RDZVMWM4GXWFXNT7UVZNRS2LZMZCQSC7WOOBFZL76CYGWNHG2AAAAAAAAAMGUFKKE",
+    "amountXlm": "100.00",
+    "amountStroops": "1000000000",
+    "primaryShareXlm": "85.00",
+    "feeShareXlm": "15.00",
+    "feeBps": 1500,
+    "liveXlmUsd": "0.117085",
+    "minUsdFloor": "0.111231",
+    "minUsdFloor14Dec": "11123073741176",
+    "splitCommitment": "0x20a27fb6f05eeec1ff24a5e47beb5791f6575f8bab77fa0e4ede9363727bfbc7",
+    "receiptSalt": "0xbedc6686632f861545f91cb916303bb21e1e95de521a020ce8b908c9c3ed8cfc",
+    "contractCustodyXlm": "0.00"
   },
   "actors": {
-    "supplier": "GAXF7NCFXI2FBN5XV5EPXBEKQR52ILV7ATZWQYRUW54UMKORZY2VFLXF",
-    "buyer": "GBMDYBAYTVIYZQCPHORPN74H5AXYWRPZPJQ44JKQHL47BN4MKSQG2DWG",
-    "lenderA": "GDTOSTXZNUZNBC2IOTAQ5STUPKEPRHOKRSUPXD7VRWDI3QYGCNTSXD2W",
-    "lenderB": "GCYVQM2FNQTRPA3ENJ3U2WI5RAO3D3VQ3UUQQVDW3KOFQGGRIVS4VJ3V"
+    "merchant": "GC2QBIRTGBMUGINFAAAUSBZUKCPXJXYFICLQ3AABJJVT6RUGQFQ3CADA",
+    "primaryRecipient": "GCTG55UAP6FYOZUJKM4WEYP66MINJKMGIALCKIUZCTA7M6TG6XEZQNEL",
+    "feeRecipient": "GA5QBMBCRNFU5KKC5PMVVHMA6ZMHGYECNX6KI3RIABFEC6ITMDQEE2ZX",
+    "payer": "GDHJSXYS4W3A5YNHWYGEOMOYU2E3BM5ZQQLI4V6XUIJ2DGZUHN3WVTMH"
   },
-  "transactions": {
-    "register": {
-      "hash": "091750acd1838c4a7e0e10c161bcd2b964411ff9fe87c2fa9c62b41ab1a80945",
-      "ledger": 6412659,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/091750acd1838c4a7e0e10c161bcd2b964411ff9fe87c2fa9c62b41ab1a80945"
+  "checks": {
+    "openRoute": {
+      "verdict": "ALLOW",
+      "hash": "e743795df27d28621d5125862d0bc9df9c6598bce884c637587441d35ce7a5fa",
+      "ledger": 6415576,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/e743795df27d28621d5125862d0bc9df9c6598bce884c637587441d35ce7a5fa"
     },
-    "attest": {
-      "hash": "2c36e756a8ca05f332eaebb549f92f53874f3b92b928243a7454ee96afec2b3b",
-      "ledger": 6412660,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/2c36e756a8ca05f332eaebb549f92f53874f3b92b928243a7454ee96afec2b3b"
+    "payMuxedOnce": {
+      "verdict": "SETTLED",
+      "hash": "1648549b67aa3126e20bebfa1be573646dbb7625ffd5ae72deda8f431233d1ea",
+      "ledger": 6415578,
+      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/1648549b67aa3126e20bebfa1be573646dbb7625ffd5ae72deda8f431233d1ea"
     },
-    "financeByLenderA": {
-      "hash": "326b5d0a7426d81b4a31e224a1495dcc3ea06b626fd33f8a1a4ef1f9b1e34c7d",
-      "ledger": 6412661,
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/326b5d0a7426d81b4a31e224a1495dcc3ea06b626fd33f8a1a4ef1f9b1e34c7d"
+    "replaySameMuxedAddress": {
+      "verdict": "REFUSE",
+      "code": "Error(Contract, #3) · RouteAlreadyPaid"
     },
-    "doubleFinanceBlockedForLenderB": {
-      "status": "REJECTED_ON_CHAIN",
-      "contractError": "Error(Contract, #4) — ClearMuxError::AlreadyFinanced"
-    },
-    "settleViaMuxedContract": {
-      "hash": "cc01298a53ca405c286fff086ce11cdfc0e58b054e5a576815647364e28e6a83",
-      "ledger": 6412663,
-      "muxedContractAddress": "WDTRVFTFCQ5GOD5JVFTEC3HY2MXJFEBRTUUPDE7AP4ED7UFOTR3YKAAAAAAAAAMGUF3KW",
-      "explorerUrl": "https://stellar.expert/explorer/testnet/tx/cc01298a53ca405c286fff086ce11cdfc0e58b054e5a576815647364e28e6a83"
+    "tamperSplitOneBps": {
+      "verdict": "REFUSE",
+      "code": "Error(Contract, #11) · SplitProofInvalid"
     }
   },
-  "registryStats": {
-    "totalRegistered": 1,
-    "totalAttested": 1,
-    "totalFinanced": 1,
-    "totalSettled": 1,
-    "totalCancelled": 0
+  "stats": {
+    "totalOpened": 1,
+    "totalPaid": 1,
+    "totalCancelled": 0,
+    "totalVolumeXlm": "100.00"
   }
 }

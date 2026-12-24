@@ -1,0 +1,9 @@
+{
+  "presetId": "studio-retainer-split",
+  "title": "Design & Engineering Studio Retainer",
+  "orderRef": "ORD-2026-0419",
+  "settlementAsset": "XLM",
+  "amountStroops": "1000000000",
+  "feeBps": 1500,
+  "muxId": 100101
+}

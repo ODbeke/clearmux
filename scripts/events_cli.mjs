@@ -42,7 +42,7 @@ async function main() {
           ledger: ev.ledger,
           txHash: ev.txHash,
           eventName: topics[0] || "contract_event",
-          fingerprint: topics[1] || null,
+          muxId: topics[1] || null,
           payload: cleanData,
         },
         null,

@@ -1,0 +1,9 @@
+{
+  "presetId": "api-inference-batch",
+  "title": "Metered AI Inference Batch Settlement",
+  "orderRef": "ORD-2026-0872",
+  "settlementAsset": "USDC",
+  "amountStroops": "250000000",
+  "feeBps": 800,
+  "muxId": 100102
+}

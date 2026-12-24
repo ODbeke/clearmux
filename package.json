@@ -1,9 +1,9 @@
 {
   "name": "clearmux",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Private Invoice Uniqueness Registry & Muxed Repayment Router on Stellar Protocol 30",
+  "description": "Single-contract Protocol 30 W... virtual checkout & private BN254 Poseidon2 revenue-split router on Stellar",
   "scripts": {
     "demo": "node scripts/demo_testnet.mjs",
     "verify": "node scripts/verify_testnet.mjs",

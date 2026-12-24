@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { Contract, nativeToScVal } from "@stellar/stellar-sdk";
+import { Address, Contract, nativeToScVal } from "@stellar/stellar-sdk";
 import { VIEWER_PUBLIC_KEY } from "./lib/constants.mjs";
 import { simulateRead } from "./lib/soroban.mjs";
 
@@ -12,30 +12,29 @@ const proof = JSON.parse(
 
 async function main() {
   const contract = new Contract(proof.contractId);
-  const { poseidon2Fingerprint, advanceAStroops, feeBpsA, auditorSaltHex } =
-    proof.invoiceDemo;
+  const { muxId, feeBps, receiptSalt } = proof.route;
+  const salt = Buffer.from(receiptSalt.slice(2), "hex");
 
-  const fp = Buffer.from(poseidon2Fingerprint.slice(2), "hex");
-  const salt = Buffer.from(auditorSaltHex.slice(2), "hex");
-
-  const ok = await simulateRead(VIEWER_PUBLIC_KEY, contract, "verify_terms_commitment", [
-    nativeToScVal(fp, { type: "bytes" }),
-    nativeToScVal(BigInt(advanceAStroops), { type: "i128" }),
-    nativeToScVal(feeBpsA, { type: "u32" }),
+  const ok = await simulateRead(VIEWER_PUBLIC_KEY, contract, "verify_split_commitment", [
+    nativeToScVal(BigInt(muxId), { type: "u64" }),
+    new Address(proof.actors.primaryRecipient).toScVal(),
+    new Address(proof.actors.feeRecipient).toScVal(),
+    nativeToScVal(feeBps, { type: "u32" }),
     nativeToScVal(salt, { type: "bytes" }),
   ]);
 
-  const bad = await simulateRead(VIEWER_PUBLIC_KEY, contract, "verify_terms_commitment", [
-    nativeToScVal(fp, { type: "bytes" }),
-    nativeToScVal(BigInt(advanceAStroops), { type: "i128" }),
-    nativeToScVal(feeBpsA + 1, { type: "u32" }),
+  const bad = await simulateRead(VIEWER_PUBLIC_KEY, contract, "verify_split_commitment", [
+    nativeToScVal(BigInt(muxId), { type: "u64" }),
+    new Address(proof.actors.primaryRecipient).toScVal(),
+    new Address(proof.actors.feeRecipient).toScVal(),
+    nativeToScVal(feeBps + 1, { type: "u32" }),
     nativeToScVal(salt, { type: "bytes" }),
   ]);
 
-  console.log("ClearMux Selective Auditor Disclosure Check (Live Stellar Testnet)");
-  console.log(`  Fingerprint       : ${poseidon2Fingerprint}`);
-  console.log(`  Exact (${feeBpsA} bps)   : ${ok ? "VERIFIED (true)" : "FAILED"}`);
-  console.log(`  Tampered (${feeBpsA + 1} bps): ${bad ? "UNEXPECTED" : "REJECTED (false)"}`);
+  console.log("ClearMux Selective Split Receipt Check (Live Stellar Testnet)");
+  console.log(`  Route Mux ID      : ${muxId}`);
+  console.log(`  Exact (${feeBps} bps)  : ${ok ? "ALLOW / MATCH (true)" : "FAILED"}`);
+  console.log(`  Tampered (${feeBps + 1} bps): ${bad ? "UNEXPECTED" : "REFUSE / MISMATCH (false)"}`);
 }
 
 main().catch((e) => {

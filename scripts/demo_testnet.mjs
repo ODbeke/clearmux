@@ -2,8 +2,13 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { Address, Keypair, nativeToScVal } from "@stellar/stellar-sdk";
-import { CONTRACT_ID, RPC_URL, TOKEN_ID } from "./lib/constants.mjs";
+import { Address, Keypair, nativeToScVal, xdr } from "@stellar/stellar-sdk";
+import {
+  CONTRACT_ID,
+  REFLECTOR_CRYPTO_ORACLE,
+  RPC_URL,
+  TOKEN_ID,
+} from "./lib/constants.mjs";
 import { encodeMuxedContractAddress } from "./lib/mux.mjs";
 import {
   clearMuxContract,
@@ -16,227 +21,228 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 
-function sha256(str) {
-  return crypto.createHash("sha256").update(str).digest();
-}
-
 function fmtXlm(stroops) {
   return (Number(stroops) / 1e7).toFixed(2);
 }
 
 async function main() {
   console.log("=================================================================");
-  console.log("  ClearMux v2 — Live Stellar Testnet (Protocol 30) E2E Runner");
+  console.log("  ClearMux — Protocol 30 W... Checkout & Private Split Proof");
   console.log("=================================================================");
   console.log(`Contract ID : ${CONTRACT_ID}`);
   console.log(`Token (SAC) : ${TOKEN_ID} (Native XLM SAC)`);
-  console.log(`RPC         : ${RPC_URL}\n`);
+  console.log(`Oracle      : ${REFLECTOR_CRYPTO_ORACLE} (Reflector SEP-40)\n`);
 
-  const supplier = Keypair.random();
-  const buyer = Keypair.random();
-  const lenderA = Keypair.random();
-  const lenderB = Keypair.random();
+  const merchant = Keypair.random();
+  const primaryRecipient = Keypair.random();
+  const feeRecipient = Keypair.random();
+  const payer = Keypair.random();
 
-  console.log("1. Funding 4 fresh Testnet accounts via Friendbot...");
-  await Promise.all([
-    fundAccount(supplier.publicKey(), "Supplier"),
-    fundAccount(buyer.publicKey(), "Buyer"),
-    fundAccount(lenderA.publicKey(), "Lender A"),
-    fundAccount(lenderB.publicKey(), "Lender B"),
+  console.log("1. Funding 4 ephemeral Testnet accounts via Friendbot...");
+  await fundAccount(merchant.publicKey(), "Merchant");
+  await fundAccount(primaryRecipient.publicKey(), "Primary Recipient");
+  await fundAccount(feeRecipient.publicKey(), "Fee Desk");
+  await fundAccount(payer.publicKey(), "Payer");
+
+  const orderLabel = `ORD-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+  const amountStroops = 100_0000000n; // 100.00 XLM
+  const feeBps = 1500; // 85% primary / 15% platform desk
+  const expiresAt = BigInt(Math.floor(Date.now() / 1000) + 7 * 86400);
+
+  // Step 2: Query live Reflector XLM/USD price & set 95% USD floor
+  const xlmAsset = nativeToScVal([
+    xdr.ScVal.scvSymbol("Other"),
+    xdr.ScVal.scvSymbol("XLM"),
   ]);
-  console.log(`   Supplier : ${supplier.publicKey()}`);
-  console.log(`   Buyer    : ${buyer.publicKey()}`);
-  console.log(`   Lender A : ${lenderA.publicKey()}`);
-  console.log(`   Lender B : ${lenderB.publicKey()}\n`);
-
-  const invoiceNumber = `INV-NG-2026-${Math.floor(1000 + Math.random() * 9000)}`;
-  const buyerEntity = "LAGOS-AGRO-DISTRIBUTORS-LTD";
-  const faceValueStroops = 100_0000000n;
-  const advanceAStroops = 95_0000000n;
-  const feeBpsA = 500;
-  const dueDate = BigInt(Math.floor(Date.now() / 1000) + 30 * 86400);
-
-  console.log("2. Computing Protocol 25 BN254 Poseidon2 invoice fingerprint on Testnet...");
-  const fpBuf = await simulateRead(
-    supplier.publicKey(),
+  const oraclesVec = nativeToScVal([new Address(REFLECTOR_CRYPTO_ORACLE)]);
+  const fxQuote = await simulateRead(
+    merchant.publicKey(),
     clearMuxContract,
-    "compute_invoice_fingerprint",
+    "quote_fx_price_guard",
     [
-      nativeToScVal(sha256(invoiceNumber), { type: "bytes" }),
-      nativeToScVal(sha256(buyerEntity), { type: "bytes" }),
-      nativeToScVal(faceValueStroops, { type: "i128" }),
-      nativeToScVal(dueDate, { type: "u64" }),
+      oraclesVec,
+      xlmAsset,
+      nativeToScVal(3600n, { type: "u64" }),
+      nativeToScVal(250, { type: "u32" }),
     ]
   );
-  const fingerprintHex = Buffer.from(fpBuf).toString("hex");
-  console.log(`   Private Invoice : ${invoiceNumber} (${fmtXlm(faceValueStroops)} XLM — kept OFF-CHAIN)`);
-  console.log(`   Poseidon2 Hash  : 0x${fingerprintHex}\n`);
+  const liveXlmUsd14 = BigInt(fxQuote.median_price);
+  const minUsdFloor14 = (liveXlmUsd14 * 95n) / 100n;
+  console.log(
+    `2. Live Reflector XLM/USD: $${(Number(liveXlmUsd14) / 1e14).toFixed(6)} -> Floor: $${(Number(minUsdFloor14) / 1e14).toFixed(6)}`
+  );
 
-  console.log("3. [Tx 1] Supplier registers Poseidon2 fingerprint on-chain...");
-  const regTx = await invokeWrite(supplier, "register_invoice", [
-    new Address(supplier.publicKey()).toScVal(),
-    new Address(buyer.publicKey()).toScVal(),
-    nativeToScVal(Buffer.from(fpBuf), { type: "bytes" }),
-    nativeToScVal(dueDate, { type: "u64" }),
-  ]);
-  console.log(`   Tx Hash : ${regTx.hash}\n`);
-
-  console.log("4. [Tx 2] Buyer attests invoice authenticity on-chain...");
-  const attTx = await invokeWrite(buyer, "attest_invoice", [
-    new Address(buyer.publicKey()).toScVal(),
-    nativeToScVal(Buffer.from(fpBuf), { type: "bytes" }),
-  ]);
-  console.log(`   Tx Hash : ${attTx.hash}\n`);
-
-  console.log("5. [Tx 3] Lender A finances invoice (95.00 XLM advance, private terms committed)...");
-  const saltA = crypto.randomBytes(32);
-  const saltAHex = saltA.toString("hex");
-  const termsABuf = await simulateRead(
-    lenderA.publicKey(),
+  // Step 3: Compute Protocol 25 BN254 Poseidon2 split commitment
+  const salt = crypto.randomBytes(32);
+  const saltHex = salt.toString("hex");
+  const commBuf = await simulateRead(
+    merchant.publicKey(),
     clearMuxContract,
-    "compute_terms_commitment",
+    "compute_split_commitment",
     [
-      nativeToScVal(Buffer.from(fpBuf), { type: "bytes" }),
-      nativeToScVal(advanceAStroops, { type: "i128" }),
-      nativeToScVal(feeBpsA, { type: "u32" }),
-      nativeToScVal(saltA, { type: "bytes" }),
+      new Address(primaryRecipient.publicKey()).toScVal(),
+      new Address(feeRecipient.publicKey()).toScVal(),
+      nativeToScVal(feeBps, { type: "u32" }),
+      nativeToScVal(salt, { type: "bytes" }),
     ]
   );
-  const termsAHex = Buffer.from(termsABuf).toString("hex");
+  const splitCommitmentHex = Buffer.from(commBuf).toString("hex");
+  console.log(`3. Poseidon2 Split Commitment: 0x${splitCommitmentHex}\n`);
 
-  const supplierBalBefore = await getTokenBalance(supplier.publicKey(), supplier.publicKey());
-  const finTx = await invokeWrite(lenderA, "finance_invoice", [
-    new Address(lenderA.publicKey()).toScVal(),
-    nativeToScVal(Buffer.from(fpBuf), { type: "bytes" }),
+  // Step 4: Open checkout route -> mints Protocol 30 W... address
+  console.log("4. [Tx 1] Merchant opens checkout route on-chain...");
+  const openTx = await invokeWrite(merchant, "open_route", [
+    new Address(merchant.publicKey()).toScVal(),
     new Address(TOKEN_ID).toScVal(),
-    nativeToScVal(advanceAStroops, { type: "i128" }),
-    nativeToScVal(Buffer.from(termsABuf), { type: "bytes" }),
+    nativeToScVal(amountStroops, { type: "i128" }),
+    nativeToScVal(Buffer.from(commBuf), { type: "bytes" }),
+    nativeToScVal(minUsdFloor14, { type: "i128" }),
+    nativeToScVal(expiresAt, { type: "u64" }),
   ]);
-  const supplierBalAfter = await getTokenBalance(supplier.publicKey(), supplier.publicKey());
-  const muxId = BigInt(finTx.value.repayment_mux_id);
-  const muxedContractW = encodeMuxedContractAddress(CONTRACT_ID, muxId);
+  const muxId = Number(openTx.value.mux_id);
+  const muxedAddressW = encodeMuxedContractAddress(CONTRACT_ID, muxId);
+  console.log(`   Tx Hash : ${openTx.hash}`);
+  console.log(`   Mux ID  : ${muxId}`);
+  console.log(`   W...    : ${muxedAddressW}\n`);
 
-  console.log(`   Tx Hash          : ${finTx.hash}`);
-  console.log(`   Supplier Delta   : +${fmtXlm(supplierBalAfter - supplierBalBefore)} XLM`);
-  console.log(`   Protocol 30 W... : ${muxedContractW}\n`);
-
-  console.log("6. [Fraud Prevention] Lender B attempts to double-finance the SAME invoice...");
-  const saltB = crypto.randomBytes(32);
-  const termsBBuf = await simulateRead(
-    lenderB.publicKey(),
-    clearMuxContract,
-    "compute_terms_commitment",
-    [
-      nativeToScVal(Buffer.from(fpBuf), { type: "bytes" }),
-      nativeToScVal(96_0000000n, { type: "i128" }),
-      nativeToScVal(400, { type: "u32" }),
-      nativeToScVal(saltB, { type: "bytes" }),
-    ]
-  );
-
+  // Step 5: Tampered split proof (+1 bps) refused on-chain
+  console.log("5. [Guard 1] Attempting settlement with tampered split (+1 bps)...");
   try {
-    await simulateRead(lenderB.publicKey(), clearMuxContract, "finance_invoice", [
-      new Address(lenderB.publicKey()).toScVal(),
-      nativeToScVal(Buffer.from(fpBuf), { type: "bytes" }),
+    await simulateRead(payer.publicKey(), clearMuxContract, "pay_muxed_route", [
+      new Address(payer.publicKey()).toScVal(),
+      Address.fromString(muxedAddressW).toScVal(),
       new Address(TOKEN_ID).toScVal(),
-      nativeToScVal(96_0000000n, { type: "i128" }),
-      nativeToScVal(Buffer.from(termsBBuf), { type: "bytes" }),
+      nativeToScVal(amountStroops, { type: "i128" }),
+      new Address(primaryRecipient.publicKey()).toScVal(),
+      new Address(feeRecipient.publicKey()).toScVal(),
+      nativeToScVal(feeBps + 1, { type: "u32" }),
+      nativeToScVal(salt, { type: "bytes" }),
+      oraclesVec,
+      xlmAsset,
+      nativeToScVal(3600n, { type: "u64" }),
+      nativeToScVal(250, { type: "u32" }),
     ]);
-    throw new Error("UNEXPECTED: Lender B was not blocked!");
+    throw new Error("Expected tampered split to fail");
   } catch (err) {
     const msg = String(err.message || err);
-    if (!msg.includes("Error(Contract, #4)")) {
-      throw new Error(`Expected Error(Contract, #4) [AlreadyFinanced], got: ${msg}`);
+    if (!msg.includes("Error(Contract, #11)")) {
+      throw new Error(`Expected Error(Contract, #11) [SplitProofInvalid], got: ${msg}`);
     }
-    console.log(`   BLOCKED ON-CHAIN : Error(Contract, #4) -> ClearMuxError::AlreadyFinanced\n`);
+    console.log("   REFUSED : Error(Contract, #11) -> SplitProofInvalid\n");
   }
 
-  console.log("7. [Selective Disclosure] Verifying auditor terms proof on Testnet...");
-  const auditMatch = await simulateRead(
-    supplier.publicKey(),
-    clearMuxContract,
-    "verify_terms_commitment",
-    [
-      nativeToScVal(Buffer.from(fpBuf), { type: "bytes" }),
-      nativeToScVal(advanceAStroops, { type: "i128" }),
-      nativeToScVal(feeBpsA, { type: "u32" }),
-      nativeToScVal(saltA, { type: "bytes" }),
-    ]
-  );
-  console.log(`   Auditor Proof    : ${auditMatch} (exact Poseidon2 pre-image match)\n`);
+  // Step 6: Valid settlement to Protocol 30 W... address
+  console.log("6. [Tx 2] Payer settles 100.00 XLM to W... checkout address...");
+  const pBefore = await getTokenBalance(payer.publicKey(), primaryRecipient.publicKey());
+  const fBefore = await getTokenBalance(payer.publicKey(), feeRecipient.publicKey());
 
-  console.log("8. [Tx 4] Buyer settles invoice via Protocol 30 W... Muxed Contract Address...");
-  const lenderABalBefore = await getTokenBalance(lenderA.publicKey(), lenderA.publicKey());
-  const settleTx = await invokeWrite(buyer, "settle_invoice", [
-    new Address(buyer.publicKey()).toScVal(),
-    Address.fromString(muxedContractW).toScVal(),
+  const payTx = await invokeWrite(payer, "pay_muxed_route", [
+    new Address(payer.publicKey()).toScVal(),
+    Address.fromString(muxedAddressW).toScVal(),
     new Address(TOKEN_ID).toScVal(),
-    nativeToScVal(faceValueStroops, { type: "i128" }),
+    nativeToScVal(amountStroops, { type: "i128" }),
+    new Address(primaryRecipient.publicKey()).toScVal(),
+    new Address(feeRecipient.publicKey()).toScVal(),
+    nativeToScVal(feeBps, { type: "u32" }),
+    nativeToScVal(salt, { type: "bytes" }),
+    oraclesVec,
+    xlmAsset,
+    nativeToScVal(3600n, { type: "u64" }),
+    nativeToScVal(250, { type: "u32" }),
   ]);
-  const lenderABalAfter = await getTokenBalance(lenderA.publicKey(), lenderA.publicKey());
-  console.log(`   Tx Hash        : ${settleTx.hash}`);
-  console.log(`   Lender A Delta : +${fmtXlm(lenderABalAfter - lenderABalBefore)} XLM\n`);
 
-  const stats = await simulateRead(supplier.publicKey(), clearMuxContract, "get_stats", []);
+  const pAfter = await getTokenBalance(payer.publicKey(), primaryRecipient.publicKey());
+  const fAfter = await getTokenBalance(payer.publicKey(), feeRecipient.publicKey());
+  const cAfter = await getTokenBalance(payer.publicKey(), CONTRACT_ID);
+  console.log(`   Tx Hash          : ${payTx.hash}`);
+  console.log(`   Primary Received : +${fmtXlm(pAfter - pBefore)} XLM (85%)`);
+  console.log(`   Desk Fee Received: +${fmtXlm(fAfter - fBefore)} XLM (15%)`);
+  console.log(`   Contract Custody : ${fmtXlm(cAfter)} XLM\n`);
+
+  // Step 7: Duplicate payment attempt to same W... address refused
+  console.log("7. [Guard 2] Replaying payment to the same W... checkout address...");
+  try {
+    await simulateRead(payer.publicKey(), clearMuxContract, "pay_muxed_route", [
+      new Address(payer.publicKey()).toScVal(),
+      Address.fromString(muxedAddressW).toScVal(),
+      new Address(TOKEN_ID).toScVal(),
+      nativeToScVal(amountStroops, { type: "i128" }),
+      new Address(primaryRecipient.publicKey()).toScVal(),
+      new Address(feeRecipient.publicKey()).toScVal(),
+      nativeToScVal(feeBps, { type: "u32" }),
+      nativeToScVal(salt, { type: "bytes" }),
+      oraclesVec,
+      xlmAsset,
+      nativeToScVal(3600n, { type: "u64" }),
+      nativeToScVal(250, { type: "u32" }),
+    ]);
+    throw new Error("Expected duplicate payment to fail");
+  } catch (err) {
+    const msg = String(err.message || err);
+    if (!msg.includes("Error(Contract, #3)")) {
+      throw new Error(`Expected Error(Contract, #3) [RouteAlreadyPaid], got: ${msg}`);
+    }
+    console.log("   REFUSED : Error(Contract, #3) -> RouteAlreadyPaid\n");
+  }
+
+  const stats = await simulateRead(merchant.publicKey(), clearMuxContract, "get_stats", []);
 
   const proof = {
     network: "Stellar Testnet (Protocol 30 Bell)",
     rpcUrl: RPC_URL,
     contractId: CONTRACT_ID,
     tokenId: TOKEN_ID,
+    oracleId: REFLECTOR_CRYPTO_ORACLE,
     generatedAt: new Date().toISOString(),
-    invoiceDemo: {
-      offChainRef: invoiceNumber,
-      buyerEntity,
-      faceValueXlm: fmtXlm(faceValueStroops),
-      advanceAXlm: fmtXlm(advanceAStroops),
-      advanceAStroops: advanceAStroops.toString(),
-      feeBpsA,
-      auditorSaltHex: `0x${saltAHex}`,
-      poseidon2Fingerprint: `0x${fingerprintHex}`,
-      termsCommitmentA: `0x${termsAHex}`,
-      repaymentMuxId: Number(muxId),
-      muxedContractAddress: muxedContractW,
+    route: {
+      orderLabel,
+      muxId,
+      muxedAddress: muxedAddressW,
+      amountXlm: fmtXlm(amountStroops),
+      amountStroops: amountStroops.toString(),
+      primaryShareXlm: fmtXlm(pAfter - pBefore),
+      feeShareXlm: fmtXlm(fAfter - fBefore),
+      feeBps,
+      liveXlmUsd: (Number(liveXlmUsd14) / 1e14).toFixed(6),
+      minUsdFloor: (Number(minUsdFloor14) / 1e14).toFixed(6),
+      minUsdFloor14Dec: minUsdFloor14.toString(),
+      splitCommitment: `0x${splitCommitmentHex}`,
+      receiptSalt: `0x${saltHex}`,
+      contractCustodyXlm: fmtXlm(cAfter),
     },
     actors: {
-      supplier: supplier.publicKey(),
-      buyer: buyer.publicKey(),
-      lenderA: lenderA.publicKey(),
-      lenderB: lenderB.publicKey(),
+      merchant: merchant.publicKey(),
+      primaryRecipient: primaryRecipient.publicKey(),
+      feeRecipient: feeRecipient.publicKey(),
+      payer: payer.publicKey(),
     },
-    transactions: {
-      register: {
-        hash: regTx.hash,
-        ledger: regTx.ledger,
-        explorerUrl: `https://stellar.expert/explorer/testnet/tx/${regTx.hash}`,
+    checks: {
+      openRoute: {
+        verdict: "ALLOW",
+        hash: openTx.hash,
+        ledger: openTx.ledger,
+        explorerUrl: `https://stellar.expert/explorer/testnet/tx/${openTx.hash}`,
       },
-      attest: {
-        hash: attTx.hash,
-        ledger: attTx.ledger,
-        explorerUrl: `https://stellar.expert/explorer/testnet/tx/${attTx.hash}`,
+      payMuxedOnce: {
+        verdict: "SETTLED",
+        hash: payTx.hash,
+        ledger: payTx.ledger,
+        explorerUrl: `https://stellar.expert/explorer/testnet/tx/${payTx.hash}`,
       },
-      financeByLenderA: {
-        hash: finTx.hash,
-        ledger: finTx.ledger,
-        explorerUrl: `https://stellar.expert/explorer/testnet/tx/${finTx.hash}`,
+      replaySameMuxedAddress: {
+        verdict: "REFUSE",
+        code: "Error(Contract, #3) · RouteAlreadyPaid",
       },
-      doubleFinanceBlockedForLenderB: {
-        status: "REJECTED_ON_CHAIN",
-        contractError: "Error(Contract, #4) — ClearMuxError::AlreadyFinanced",
-      },
-      settleViaMuxedContract: {
-        hash: settleTx.hash,
-        ledger: settleTx.ledger,
-        muxedContractAddress: muxedContractW,
-        explorerUrl: `https://stellar.expert/explorer/testnet/tx/${settleTx.hash}`,
+      tamperSplitOneBps: {
+        verdict: "REFUSE",
+        code: "Error(Contract, #11) · SplitProofInvalid",
       },
     },
-    registryStats: {
-      totalRegistered: Number(stats.total_registered ?? 0),
-      totalAttested: Number(stats.total_attested ?? 0),
-      totalFinanced: Number(stats.total_financed ?? 0),
-      totalSettled: Number(stats.total_settled ?? 0),
+    stats: {
+      totalOpened: Number(stats.total_opened ?? 0),
+      totalPaid: Number(stats.total_paid ?? 0),
       totalCancelled: Number(stats.total_cancelled ?? 0),
+      totalVolumeXlm: fmtXlm(BigInt(stats.total_volume_stroops ?? 0)),
     },
   };
 
@@ -248,7 +254,7 @@ async function main() {
   );
 
   console.log("=================================================================");
-  console.log("  ALL 4 LIVE TESTNET TXS + AUDITOR PROOF + MUX ROUTING VERIFIED!");
+  console.log("  LIVE TESTNET CLEARING CYCLE VERIFIED & SAVED!");
   console.log("=================================================================");
 }
 

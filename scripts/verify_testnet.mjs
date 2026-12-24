@@ -16,74 +16,68 @@ async function main() {
   const proof = JSON.parse(fs.readFileSync(proofPath, "utf8"));
   const contract = new Contract(proof.contractId);
 
-  console.log(`Verifying ClearMux v2 proof on ${proof.network}...`);
+  console.log(`Verifying ClearMux receipt on ${proof.network}...`);
   console.log(`Contract: ${proof.contractId}`);
 
   // 1. Off-chain CAP-0084 W... strkey check
-  const wAddr = proof.invoiceDemo.muxedContractAddress;
+  const wAddr = proof.route.muxedAddress;
   const decoded = decodeMuxedContractAddress(wAddr);
-  if (
-    decoded.contractId !== proof.contractId ||
-    decoded.muxId !== proof.invoiceDemo.repaymentMuxId
-  ) {
-    throw new Error("Muxed contract address mismatch!");
+  if (decoded.contractId !== proof.contractId || decoded.muxId !== proof.route.muxId) {
+    throw new Error("Muxed contract address mismatch");
   }
-  console.log(`  [OK] W... decodes off-chain to (${decoded.contractId}, mux_id=${decoded.muxId})`);
+  console.log(`  [OK] W... decodes to (${decoded.contractId}, mux_id=${decoded.muxId})`);
 
   // 2. On-chain CAP-0084 verify_mux_target check
   const onChainMux = await simulateRead(
-    proof.actors.supplier,
+    proof.actors.merchant,
     contract,
     "verify_mux_target",
     [Address.fromString(wAddr).toScVal()]
   );
-  if (Number(onChainMux.mux_id) !== proof.invoiceDemo.repaymentMuxId) {
-    throw new Error("On-chain verify_mux_target mismatch!");
+  if (Number(onChainMux.mux_id) !== proof.route.muxId) {
+    throw new Error("On-chain verify_mux_target mismatch");
   }
   console.log(`  [OK] On-chain verify_mux_target confirmed mux_id=${onChainMux.mux_id}`);
 
-  // 3. On-chain record state check
-  const record = await simulateRead(
-    proof.actors.supplier,
-    contract,
-    "get_invoice_by_mux_id",
-    [nativeToScVal(BigInt(proof.invoiceDemo.repaymentMuxId), { type: "u64" })]
-  );
-  console.log(`  [OK] On-chain record status=${record.status} (Settled=4)`);
-
-  // 4. On-chain selective auditor disclosure check
-  if (proof.invoiceDemo.auditorSaltHex && proof.invoiceDemo.advanceAStroops) {
-    const fpBuf = Buffer.from(proof.invoiceDemo.poseidon2Fingerprint.slice(2), "hex");
-    const saltBuf = Buffer.from(proof.invoiceDemo.auditorSaltHex.slice(2), "hex");
-    const validAudit = await simulateRead(
-      proof.actors.supplier,
-      contract,
-      "verify_terms_commitment",
-      [
-        nativeToScVal(fpBuf, { type: "bytes" }),
-        nativeToScVal(BigInt(proof.invoiceDemo.advanceAStroops), { type: "i128" }),
-        nativeToScVal(proof.invoiceDemo.feeBpsA, { type: "u32" }),
-        nativeToScVal(saltBuf, { type: "bytes" }),
-      ]
-    );
-    const tamperedAudit = await simulateRead(
-      proof.actors.supplier,
-      contract,
-      "verify_terms_commitment",
-      [
-        nativeToScVal(fpBuf, { type: "bytes" }),
-        nativeToScVal(BigInt(proof.invoiceDemo.advanceAStroops), { type: "i128" }),
-        nativeToScVal(proof.invoiceDemo.feeBpsA + 1, { type: "u32" }),
-        nativeToScVal(saltBuf, { type: "bytes" }),
-      ]
-    );
-    if (!validAudit || tamperedAudit) {
-      throw new Error("Selective auditor disclosure check failed!");
-    }
-    console.log(
-      `  [OK] On-chain verify_terms_commitment: valid=${validAudit}, +1bps tampered=${tamperedAudit}`
-    );
+  // 3. On-chain route state check
+  const route = await simulateRead(proof.actors.merchant, contract, "get_route", [
+    nativeToScVal(BigInt(proof.route.muxId), { type: "u64" }),
+  ]);
+  if (Number(route.status) !== 2) {
+    throw new Error(`Expected status=2 (Paid), got ${route.status}`);
   }
+  console.log(`  [OK] On-chain route status=2 (Paid) at timestamp=${route.paid_at}`);
+
+  // 4. On-chain Poseidon2 receipt proof (+1 bps tamper flip)
+  const saltBuf = Buffer.from(proof.route.receiptSalt.slice(2), "hex");
+  const honest = await simulateRead(
+    proof.actors.merchant,
+    contract,
+    "verify_split_commitment",
+    [
+      nativeToScVal(BigInt(proof.route.muxId), { type: "u64" }),
+      new Address(proof.actors.primaryRecipient).toScVal(),
+      new Address(proof.actors.feeRecipient).toScVal(),
+      nativeToScVal(proof.route.feeBps, { type: "u32" }),
+      nativeToScVal(saltBuf, { type: "bytes" }),
+    ]
+  );
+  const tampered = await simulateRead(
+    proof.actors.merchant,
+    contract,
+    "verify_split_commitment",
+    [
+      nativeToScVal(BigInt(proof.route.muxId), { type: "u64" }),
+      new Address(proof.actors.primaryRecipient).toScVal(),
+      new Address(proof.actors.feeRecipient).toScVal(),
+      nativeToScVal(proof.route.feeBps + 1, { type: "u32" }),
+      nativeToScVal(saltBuf, { type: "bytes" }),
+    ]
+  );
+  if (!honest || tampered) {
+    throw new Error("Poseidon2 split receipt verification failed");
+  }
+  console.log(`  [OK] On-chain verify_split_commitment: exact=${honest}, +1bps=${tampered}`);
 }
 
 main().catch((err) => {
