@@ -1,0 +1,17 @@
+{
+  "name": "clearmux",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Private Invoice Uniqueness Registry & Muxed Repayment Router on Stellar Protocol 30",
+  "scripts": {
+    "demo": "node scripts/demo_testnet.mjs",
+    "verify": "node scripts/verify_testnet.mjs",
+    "web": "npm --prefix web run dev",
+    "web:build": "npm --prefix web run build",
+    "contract:test": "cargo test --manifest-path Cargo.toml",
+    "contract:build": "stellar contract build --manifest-path Cargo.toml"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "^17.4.0"
+  }
+}
