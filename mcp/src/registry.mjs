@@ -5,6 +5,8 @@ import { decodeMuxAddressTool } from "./tools/decodeMuxAddress.mjs";
 import { encodeMuxAddressTool } from "./tools/encodeMuxAddress.mjs";
 import { getRegistryStatsTool } from "./tools/getRegistryStats.mjs";
 import { inspectInvoiceTool } from "./tools/inspectInvoice.mjs";
+import { queryEventsTool } from "./tools/queryEvents.mjs";
+import { quoteFxGuardTool } from "./tools/quoteFxGuard.mjs";
 import { verifyTermsAuditTool } from "./tools/verifyTermsAudit.mjs";
 
 export const MCP_TOOLS = [
@@ -16,6 +18,8 @@ export const MCP_TOOLS = [
   decodeMuxAddressTool,
   inspectInvoiceTool,
   getRegistryStatsTool,
+  queryEventsTool,
+  quoteFxGuardTool,
 ];
 
 export function listToolSchemas() {

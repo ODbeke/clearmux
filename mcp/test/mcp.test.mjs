@@ -8,7 +8,7 @@ import { handleJsonRpcMessage } from "../src/protocol.mjs";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ENTRY = path.resolve(__dirname, "../src/index.mjs");
 
-test("MCP initialize and tools/list expose all 8 ClearMux tools", async () => {
+test("MCP initialize and tools/list expose all 10 ClearMux tools", async () => {
   const initRes = await handleJsonRpcMessage({
     jsonrpc: "2.0",
     id: 1,
@@ -22,7 +22,7 @@ test("MCP initialize and tools/list expose all 8 ClearMux tools", async () => {
     id: 2,
     method: "tools/list",
   });
-  assert.equal(listRes.result.tools.length, 8);
+  assert.equal(listRes.result.tools.length, 10);
 });
 
 test("MCP encode & decode Protocol 30 W... muxed contract addresses roundtrip", async () => {
