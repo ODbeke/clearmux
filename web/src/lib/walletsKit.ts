@@ -5,14 +5,16 @@ import {
   TransactionBuilder,
   nativeToScVal,
   rpc,
+  scValToNative,
 } from "@stellar/stellar-sdk";
+import { encodeClientMuxedContract } from "@/lib/muxClient";
 import type { WalletState } from "@/types/clearmux";
 
 let initialized = false;
 
 async function loadKit() {
   if (typeof window === "undefined") {
-    throw new Error("Stellar Wallets Kit can only be loaded in the browser");
+    throw new Error("Wallet kit requires a browser environment");
   }
   const [{ StellarWalletsKit }, { Networks }, { defaultModules }] =
     await Promise.all([
@@ -28,22 +30,16 @@ async function loadKit() {
     });
     initialized = true;
   }
-
-  return { StellarWalletsKit, Networks };
+  return { StellarWalletsKit };
 }
 
 export async function openStellarWalletsModal(): Promise<WalletState> {
   const { StellarWalletsKit } = await loadKit();
   const { address } = await StellarWalletsKit.authModal();
   if (!address) {
-    throw new Error("No Stellar address selected");
+    throw new Error("No wallet address selected");
   }
-  return {
-    connected: true,
-    publicKey: address,
-    network: "TESTNET",
-    providerName: "Stellar Wallets Kit",
-  };
+  return { connected: true, publicKey: address };
 }
 
 export async function disconnectStellarWallet(): Promise<void> {
@@ -51,22 +47,23 @@ export async function disconnectStellarWallet(): Promise<void> {
   await StellarWalletsKit.disconnect().catch(() => {});
 }
 
-export async function signAndRegisterInvoiceWithWallet(params: {
+export async function signOpenRouteWithWallet(params: {
   contractId: string;
   rpcUrl: string;
-  supplierAddress: string;
-  buyerAddress: string;
-  fingerprintHex: string;
-  dueDateUnix: number;
-}): Promise<{ hash: string; explorerUrl: string }> {
+  tokenId: string;
+  merchantAddress: string;
+  amountStroops: string;
+  splitCommitmentHex: string;
+  expiresAtUnix: number;
+}): Promise<{ hash: string; muxId: number; muxedAddress: string; explorerUrl: string }> {
   const { StellarWalletsKit } = await loadKit();
   const server = new rpc.Server(params.rpcUrl);
   const contract = new Contract(params.contractId);
+  const account = await server.getAccount(params.merchantAddress);
 
-  const account = await server.getAccount(params.supplierAddress);
-  const cleanFp = params.fingerprintHex.replace(/^0x/i, "");
-  const fpBytes = Uint8Array.from(
-    cleanFp.match(/.{1,2}/g)!.map((b) => parseInt(b, 16))
+  const cleanHex = params.splitCommitmentHex.replace(/^0x/i, "");
+  const commBytes = Uint8Array.from(
+    cleanHex.match(/.{1,2}/g)!.map((b) => parseInt(b, 16))
   );
 
   const rawTx = new TransactionBuilder(account, {
@@ -75,11 +72,13 @@ export async function signAndRegisterInvoiceWithWallet(params: {
   })
     .addOperation(
       contract.call(
-        "register_invoice",
-        new Address(params.supplierAddress).toScVal(),
-        new Address(params.buyerAddress).toScVal(),
-        nativeToScVal(Buffer.from(fpBytes), { type: "bytes" }),
-        nativeToScVal(BigInt(params.dueDateUnix), { type: "u64" })
+        "open_route",
+        new Address(params.merchantAddress).toScVal(),
+        new Address(params.tokenId).toScVal(),
+        nativeToScVal(BigInt(params.amountStroops), { type: "i128" }),
+        nativeToScVal(Buffer.from(commBytes), { type: "bytes" }),
+        nativeToScVal(0n, { type: "i128" }),
+        nativeToScVal(BigInt(params.expiresAtUnix), { type: "u64" })
       )
     )
     .setTimeout(60)
@@ -90,7 +89,7 @@ export async function signAndRegisterInvoiceWithWallet(params: {
     prepared.toXDR(),
     {
       networkPassphrase: SdkNetworks.TESTNET,
-      address: params.supplierAddress,
+      address: params.merchantAddress,
     }
   );
 
@@ -108,11 +107,17 @@ export async function signAndRegisterInvoiceWithWallet(params: {
     attempts++;
   }
   if (poll.status !== "SUCCESS") {
-    throw new Error(`Transaction ended with status ${poll.status}`);
+    throw new Error(`Transaction ended with ${poll.status}`);
   }
+
+  const val = poll.returnValue ? scValToNative(poll.returnValue) : null;
+  const muxId = Number(val?.mux_id ?? 100001);
+  const encoded = encodeClientMuxedContract(params.contractId, muxId);
 
   return {
     hash: sent.hash,
+    muxId,
+    muxedAddress: encoded.muxedAddress,
     explorerUrl: `https://stellar.expert/explorer/testnet/tx/${sent.hash}`,
   };
 }

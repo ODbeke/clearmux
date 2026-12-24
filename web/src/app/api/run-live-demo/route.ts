@@ -9,9 +9,11 @@ import {
   nativeToScVal,
   rpc,
   scValToNative,
+  xdr,
 } from "@stellar/stellar-sdk";
 import {
   CONTRACT_ID,
+  REFLECTOR_CRYPTO_ORACLE,
   RPC_URL,
   TOKEN_ID,
   encodeMuxedContractAddress,
@@ -20,10 +22,6 @@ import {
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
-
-function sha256(str: string) {
-  return crypto.createHash("sha256").update(str).digest();
-}
 
 async function simulateRead(
   server: rpc.Server,
@@ -92,207 +90,215 @@ async function invokeWrite(
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
-    const invoiceNumber =
-      String(body.invoiceNumber || "").trim() ||
-      `INV-NG-2026-${Math.floor(1000 + Math.random() * 9000)}`;
-    const buyerEntity =
-      String(body.buyerEntity || "").trim() || "LAGOS-AGRO-DISTRIBUTORS-LTD";
-    const faceValueXlmNum = Math.min(
-      Math.max(Number(body.faceValueXlm) || 100, 10),
-      500
-    );
-    const feeBpsA = Math.min(Math.max(Number(body.feeBpsA) || 500, 50), 2500);
+    const orderLabel =
+      String(body.orderLabel || "").trim() ||
+      `ORD-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+    const amountXlmNum = Math.min(Math.max(Number(body.amountXlm) || 100, 10), 500);
+    const feeBps = Math.min(Math.max(Number(body.feeBps) ?? 1500, 0), 5000);
 
-    const faceValueStroops = BigInt(Math.round(faceValueXlmNum * 1e7));
-    const advanceAStroops =
-      (faceValueStroops * BigInt(10000 - feeBpsA)) / 10000n;
-    const dueDate = BigInt(Math.floor(Date.now() / 1000) + 30 * 86400);
+    const amountStroops = BigInt(Math.round(amountXlmNum * 1e7));
+    const expiresAt = BigInt(Math.floor(Date.now() / 1000) + 7 * 86400);
 
     const server = new rpc.Server(RPC_URL);
     const contract = new Contract(CONTRACT_ID);
+    const tokenContract = new Contract(TOKEN_ID);
 
-    const supplier = Keypair.random();
-    const buyer = Keypair.random();
-    const lenderA = Keypair.random();
-    const lenderB = Keypair.random();
+    const merchant = Keypair.random();
+    const primaryRecipient = Keypair.random();
+    const feeRecipient = Keypair.random();
+    const payer = Keypair.random();
 
-    await Promise.all([
-      fundEphemeralTestnetAccount(supplier),
-      fundEphemeralTestnetAccount(buyer),
-      fundEphemeralTestnetAccount(lenderA),
-      fundEphemeralTestnetAccount(lenderB),
+    await fundEphemeralTestnetAccount(merchant);
+    await fundEphemeralTestnetAccount(primaryRecipient);
+    await fundEphemeralTestnetAccount(feeRecipient);
+    await fundEphemeralTestnetAccount(payer);
+
+    const xlmAsset = nativeToScVal([
+      xdr.ScVal.scvSymbol("Other"),
+      xdr.ScVal.scvSymbol("XLM"),
     ]);
-
-    const fpBuf = await simulateRead(
+    const oraclesVec = nativeToScVal([new Address(REFLECTOR_CRYPTO_ORACLE)]);
+    const fxQuote = await simulateRead(
       server,
-      supplier,
+      merchant,
       contract,
-      "compute_invoice_fingerprint",
+      "quote_fx_price_guard",
       [
-        nativeToScVal(sha256(invoiceNumber), { type: "bytes" }),
-        nativeToScVal(sha256(buyerEntity), { type: "bytes" }),
-        nativeToScVal(faceValueStroops, { type: "i128" }),
-        nativeToScVal(dueDate, { type: "u64" }),
+        oraclesVec,
+        xlmAsset,
+        nativeToScVal(3600n, { type: "u64" }),
+        nativeToScVal(250, { type: "u32" }),
       ]
     );
-    const fingerprintHex = Buffer.from(fpBuf).toString("hex");
+    const liveXlmUsd14 = BigInt(fxQuote.median_price);
+    const minUsdFloor14 = (liveXlmUsd14 * 95n) / 100n;
 
-    const regTx = await invokeWrite(
+    const salt = crypto.randomBytes(32);
+    const commBuf = await simulateRead(
       server,
-      supplier,
+      merchant,
       contract,
-      "register_invoice",
+      "compute_split_commitment",
       [
-        new Address(supplier.publicKey()).toScVal(),
-        new Address(buyer.publicKey()).toScVal(),
-        nativeToScVal(Buffer.from(fpBuf), { type: "bytes" }),
-        nativeToScVal(dueDate, { type: "u64" }),
+        new Address(primaryRecipient.publicKey()).toScVal(),
+        new Address(feeRecipient.publicKey()).toScVal(),
+        nativeToScVal(feeBps, { type: "u32" }),
+        nativeToScVal(salt, { type: "bytes" }),
       ]
     );
 
-    const attTx = await invokeWrite(server, buyer, contract, "attest_invoice", [
-      new Address(buyer.publicKey()).toScVal(),
-      nativeToScVal(Buffer.from(fpBuf), { type: "bytes" }),
+    const openTx = await invokeWrite(server, merchant, contract, "open_route", [
+      new Address(merchant.publicKey()).toScVal(),
+      new Address(TOKEN_ID).toScVal(),
+      nativeToScVal(amountStroops, { type: "i128" }),
+      nativeToScVal(Buffer.from(commBuf), { type: "bytes" }),
+      nativeToScVal(minUsdFloor14, { type: "i128" }),
+      nativeToScVal(expiresAt, { type: "u64" }),
     ]);
+    const muxId = Number(openTx.value.mux_id);
+    const muxedAddressW = encodeMuxedContractAddress(CONTRACT_ID, muxId);
 
-    const saltA = crypto.randomBytes(32);
-    const saltAHex = saltA.toString("hex");
-    const termsABuf = await simulateRead(
-      server,
-      lenderA,
-      contract,
-      "compute_terms_commitment",
-      [
-        nativeToScVal(Buffer.from(fpBuf), { type: "bytes" }),
-        nativeToScVal(advanceAStroops, { type: "i128" }),
-        nativeToScVal(feeBpsA, { type: "u32" }),
-        nativeToScVal(saltA, { type: "bytes" }),
-      ]
-    );
-    const termsAHex = Buffer.from(termsABuf).toString("hex");
-
-    const finTx = await invokeWrite(
-      server,
-      lenderA,
-      contract,
-      "finance_invoice",
-      [
-        new Address(lenderA.publicKey()).toScVal(),
-        nativeToScVal(Buffer.from(fpBuf), { type: "bytes" }),
-        new Address(TOKEN_ID).toScVal(),
-        nativeToScVal(advanceAStroops, { type: "i128" }),
-        nativeToScVal(Buffer.from(termsABuf), { type: "bytes" }),
-      ]
-    );
-
-    const muxId = Number(finTx.value.repayment_mux_id);
-    const muxedContractW = encodeMuxedContractAddress(CONTRACT_ID, muxId);
-
-    const saltB = crypto.randomBytes(32);
-    const termsBBuf = await simulateRead(
-      server,
-      lenderB,
-      contract,
-      "compute_terms_commitment",
-      [
-        nativeToScVal(Buffer.from(fpBuf), { type: "bytes" }),
-        nativeToScVal(advanceAStroops, { type: "i128" }),
-        nativeToScVal(400, { type: "u32" }),
-        nativeToScVal(saltB, { type: "bytes" }),
-      ]
-    );
-
-    let blockedReason = "Error(Contract, #4) — ClearMuxError::AlreadyFinanced";
+    // Check tampered split proof (+1 bps) refuses
+    const tamperedBps = feeBps < 10000 ? feeBps + 1 : feeBps - 1;
     try {
-      await simulateRead(server, lenderB, contract, "finance_invoice", [
-        new Address(lenderB.publicKey()).toScVal(),
-        nativeToScVal(Buffer.from(fpBuf), { type: "bytes" }),
+      await simulateRead(server, payer, contract, "pay_muxed_route", [
+        new Address(payer.publicKey()).toScVal(),
+        Address.fromString(muxedAddressW).toScVal(),
         new Address(TOKEN_ID).toScVal(),
-        nativeToScVal(advanceAStroops, { type: "i128" }),
-        nativeToScVal(Buffer.from(termsBBuf), { type: "bytes" }),
+        nativeToScVal(amountStroops, { type: "i128" }),
+        new Address(primaryRecipient.publicKey()).toScVal(),
+        new Address(feeRecipient.publicKey()).toScVal(),
+        nativeToScVal(tamperedBps, { type: "u32" }),
+        nativeToScVal(salt, { type: "bytes" }),
+        oraclesVec,
+        xlmAsset,
+        nativeToScVal(3600n, { type: "u64" }),
+        nativeToScVal(250, { type: "u32" }),
       ]);
-      throw new Error("Expected double-financing to revert");
+      throw new Error("Expected tampered split to revert");
     } catch (err) {
       const msg = String(err instanceof Error ? err.message : err);
-      if (!msg.includes("Error(Contract, #4)")) {
-        throw err;
-      }
-      blockedReason = "Error(Contract, #4) — ClearMuxError::AlreadyFinanced";
+      if (!msg.includes("Error(Contract, #11)")) throw err;
     }
 
-    const settleTx = await invokeWrite(
-      server,
-      buyer,
-      contract,
-      "settle_invoice",
-      [
-        new Address(buyer.publicKey()).toScVal(),
-        Address.fromString(muxedContractW).toScVal(),
-        new Address(TOKEN_ID).toScVal(),
-        nativeToScVal(faceValueStroops, { type: "i128" }),
-      ]
+    const pBefore = BigInt(
+      await simulateRead(server, payer, tokenContract, "balance", [
+        new Address(primaryRecipient.publicKey()).toScVal(),
+      ])
+    );
+    const fBefore = BigInt(
+      await simulateRead(server, payer, tokenContract, "balance", [
+        new Address(feeRecipient.publicKey()).toScVal(),
+      ])
     );
 
-    const rawStats = await simulateRead(server, supplier, contract, "get_stats", []);
+    const payTx = await invokeWrite(server, payer, contract, "pay_muxed_route", [
+      new Address(payer.publicKey()).toScVal(),
+      Address.fromString(muxedAddressW).toScVal(),
+      new Address(TOKEN_ID).toScVal(),
+      nativeToScVal(amountStroops, { type: "i128" }),
+      new Address(primaryRecipient.publicKey()).toScVal(),
+      new Address(feeRecipient.publicKey()).toScVal(),
+      nativeToScVal(feeBps, { type: "u32" }),
+      nativeToScVal(salt, { type: "bytes" }),
+      oraclesVec,
+      xlmAsset,
+      nativeToScVal(3600n, { type: "u64" }),
+      nativeToScVal(250, { type: "u32" }),
+    ]);
+
+    const pAfter = BigInt(
+      await simulateRead(server, payer, tokenContract, "balance", [
+        new Address(primaryRecipient.publicKey()).toScVal(),
+      ])
+    );
+    const fAfter = BigInt(
+      await simulateRead(server, payer, tokenContract, "balance", [
+        new Address(feeRecipient.publicKey()).toScVal(),
+      ])
+    );
+
+    // Check replay payment to same W... refuses
+    try {
+      await simulateRead(server, payer, contract, "pay_muxed_route", [
+        new Address(payer.publicKey()).toScVal(),
+        Address.fromString(muxedAddressW).toScVal(),
+        new Address(TOKEN_ID).toScVal(),
+        nativeToScVal(amountStroops, { type: "i128" }),
+        new Address(primaryRecipient.publicKey()).toScVal(),
+        new Address(feeRecipient.publicKey()).toScVal(),
+        nativeToScVal(feeBps, { type: "u32" }),
+        nativeToScVal(salt, { type: "bytes" }),
+        oraclesVec,
+        xlmAsset,
+        nativeToScVal(3600n, { type: "u64" }),
+        nativeToScVal(250, { type: "u32" }),
+      ]);
+      throw new Error("Expected replay payment to revert");
+    } catch (err) {
+      const msg = String(err instanceof Error ? err.message : err);
+      if (!msg.includes("Error(Contract, #3)")) throw err;
+    }
+
+    const rawStats = await simulateRead(server, merchant, contract, "get_stats", []);
+    const fmt = (s: bigint) => (Number(s) / 1e7).toFixed(2);
 
     return NextResponse.json({
       network: "Stellar Testnet (Protocol 30 Bell)",
       rpcUrl: RPC_URL,
       contractId: CONTRACT_ID,
       tokenId: TOKEN_ID,
+      oracleId: REFLECTOR_CRYPTO_ORACLE,
       generatedAt: new Date().toISOString(),
-      invoiceDemo: {
-        offChainRef: invoiceNumber,
-        buyerEntity,
-        faceValueXlm: (Number(faceValueStroops) / 1e7).toFixed(2),
-        advanceAXlm: (Number(advanceAStroops) / 1e7).toFixed(2),
-        advanceAStroops: advanceAStroops.toString(),
-        feeBpsA,
-        auditorSaltHex: `0x${saltAHex}`,
-        poseidon2Fingerprint: `0x${fingerprintHex}`,
-        termsCommitmentA: `0x${termsAHex}`,
-        repaymentMuxId: muxId,
-        muxedContractAddress: muxedContractW,
+      route: {
+        orderLabel,
+        muxId,
+        muxedAddress: muxedAddressW,
+        amountXlm: fmt(amountStroops),
+        amountStroops: amountStroops.toString(),
+        primaryShareXlm: fmt(pAfter - pBefore),
+        feeShareXlm: fmt(fAfter - fBefore),
+        feeBps,
+        liveXlmUsd: (Number(liveXlmUsd14) / 1e14).toFixed(6),
+        minUsdFloor: (Number(minUsdFloor14) / 1e14).toFixed(6),
+        minUsdFloor14Dec: minUsdFloor14.toString(),
+        splitCommitment: `0x${Buffer.from(commBuf).toString("hex")}`,
+        receiptSalt: `0x${salt.toString("hex")}`,
+        contractCustodyXlm: "0.00",
       },
       actors: {
-        supplier: supplier.publicKey(),
-        buyer: buyer.publicKey(),
-        lenderA: lenderA.publicKey(),
-        lenderB: lenderB.publicKey(),
+        merchant: merchant.publicKey(),
+        primaryRecipient: primaryRecipient.publicKey(),
+        feeRecipient: feeRecipient.publicKey(),
+        payer: payer.publicKey(),
       },
-      transactions: {
-        register: {
-          hash: regTx.hash,
-          ledger: regTx.ledger,
-          explorerUrl: `https://stellar.expert/explorer/testnet/tx/${regTx.hash}`,
+      checks: {
+        openRoute: {
+          verdict: "ALLOW",
+          hash: openTx.hash,
+          ledger: openTx.ledger,
+          explorerUrl: `https://stellar.expert/explorer/testnet/tx/${openTx.hash}`,
         },
-        attest: {
-          hash: attTx.hash,
-          ledger: attTx.ledger,
-          explorerUrl: `https://stellar.expert/explorer/testnet/tx/${attTx.hash}`,
+        payMuxedOnce: {
+          verdict: "SETTLED",
+          hash: payTx.hash,
+          ledger: payTx.ledger,
+          explorerUrl: `https://stellar.expert/explorer/testnet/tx/${payTx.hash}`,
         },
-        financeByLenderA: {
-          hash: finTx.hash,
-          ledger: finTx.ledger,
-          explorerUrl: `https://stellar.expert/explorer/testnet/tx/${finTx.hash}`,
+        replaySameMuxedAddress: {
+          verdict: "REFUSE",
+          code: "Error(Contract, #3) · RouteAlreadyPaid",
         },
-        doubleFinanceBlockedForLenderB: {
-          status: "REJECTED_ON_CHAIN",
-          contractError: blockedReason,
-        },
-        settleViaMuxedContract: {
-          hash: settleTx.hash,
-          ledger: settleTx.ledger,
-          muxedContractAddress: muxedContractW,
-          explorerUrl: `https://stellar.expert/explorer/testnet/tx/${settleTx.hash}`,
+        tamperSplitOneBps: {
+          verdict: "REFUSE",
+          code: "Error(Contract, #11) · SplitProofInvalid",
         },
       },
-      registryStats: {
-        totalRegistered: Number(rawStats.total_registered ?? 0),
-        totalAttested: Number(rawStats.total_attested ?? 0),
-        totalFinanced: Number(rawStats.total_financed ?? 0),
-        totalSettled: Number(rawStats.total_settled ?? 0),
+      stats: {
+        totalOpened: Number(rawStats.total_opened ?? 0),
+        totalPaid: Number(rawStats.total_paid ?? 0),
         totalCancelled: Number(rawStats.total_cancelled ?? 0),
+        totalVolumeXlm: fmt(BigInt(rawStats.total_volume_stroops ?? 0)),
       },
     });
   } catch (err) {

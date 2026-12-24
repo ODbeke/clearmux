@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { nativeToScVal } from "@stellar/stellar-sdk";
+import { Address, nativeToScVal } from "@stellar/stellar-sdk";
 import { simulateContractRead } from "@/lib/stellar";
 
 export const dynamic = "force-dynamic";
@@ -8,25 +8,21 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const invoiceNumber = String(body.invoiceNumber || "INV-001").trim();
-    const buyerEntity = String(body.buyerEntity || "BUYER-CORP").trim();
-    const faceValueStroops = BigInt(body.faceValueStroops || "1000000000");
-    const dueDate = BigInt(body.dueDate || Math.floor(Date.now() / 1000) + 86400 * 30);
+    const primary = String(body.primaryRecipient || "").trim();
+    const feeRec = String(body.feeRecipient || primary).trim();
+    const feeBps = Math.min(Math.max(Number(body.feeBps ?? 1500), 0), 10000);
+    const salt = crypto.randomBytes(32);
 
-    const invHash = crypto.createHash("sha256").update(invoiceNumber).digest();
-    const buyerHash = crypto.createHash("sha256").update(buyerEntity).digest();
-
-    const fpBuf = await simulateContractRead("compute_invoice_fingerprint", [
-      nativeToScVal(invHash, { type: "bytes" }),
-      nativeToScVal(buyerHash, { type: "bytes" }),
-      nativeToScVal(faceValueStroops, { type: "i128" }),
-      nativeToScVal(dueDate, { type: "u64" }),
+    const commBuf = await simulateContractRead("compute_split_commitment", [
+      new Address(primary).toScVal(),
+      new Address(feeRec).toScVal(),
+      nativeToScVal(feeBps, { type: "u32" }),
+      nativeToScVal(salt, { type: "bytes" }),
     ]);
 
     return NextResponse.json({
-      fingerprint: `0x${Buffer.from(fpBuf).toString("hex")}`,
-      invoiceRefSha256: `0x${invHash.toString("hex")}`,
-      buyerRefSha256: `0x${buyerHash.toString("hex")}`,
+      splitCommitment: `0x${Buffer.from(commBuf).toString("hex")}`,
+      saltHex: `0x${salt.toString("hex")}`,
     });
   } catch (err) {
     return NextResponse.json(

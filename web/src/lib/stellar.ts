@@ -13,7 +13,7 @@ export const RPC_URL =
   process.env.STELLAR_RPC_URL || "https://soroban-testnet.stellar.org";
 export const CONTRACT_ID =
   process.env.CLEARMUX_CONTRACT_ID ||
-  "CDTRVFTFCQ5GOD5JVFTEC3HY2MXJFEBRTUUPDE7AP4ED7UFOTR3YLM7B";
+  "CBW4RDZVMWM4GXWFXNT7UVZNRS2LZMZCQSC7WOOBFZL76CYGWNHG3JYD";
 export const TOKEN_ID =
   process.env.CLEARMUX_TOKEN_ID ||
   "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
@@ -25,13 +25,11 @@ export const REFLECTOR_FIAT_ORACLE =
 export const REFLECTOR_CRYPTO_ORACLE =
   "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63";
 
-export const STATUS_LABELS: Record<number, string> = {
-  0: "Unregistered",
-  1: "Registered",
-  2: "BuyerAttested",
-  3: "Financed",
-  4: "Settled",
-  5: "Cancelled",
+export const ROUTE_STATUS_LABELS: Record<number, string> = {
+  0: "Unopened",
+  1: "Open",
+  2: "Paid",
+  3: "Cancelled",
 };
 
 export function encodeMuxedContractAddress(
@@ -54,11 +52,9 @@ export function decodeMuxedContractAddress(wAddress: string): {
     throw new Error("Not a valid Protocol 30 W... muxed contract address");
   }
   const decoded = Buffer.from(StrKey.decodeMuxedContract(wAddress));
-  const contractId = StrKey.encodeContract(decoded.subarray(0, 32));
-  const muxId = Number(decoded.readBigUInt64BE(32));
   return {
-    contractId,
-    muxId,
+    contractId: StrKey.encodeContract(decoded.subarray(0, 32)),
+    muxId: Number(decoded.readBigUInt64BE(32)),
     contractHashHex: decoded.subarray(0, 32).toString("hex"),
     muxIdHex: decoded.subarray(32, 40).toString("hex"),
   };
@@ -89,43 +85,54 @@ export async function simulateContractRead(
   return scValToNative(sim.result.retval);
 }
 
-export function serializeInvoiceRecord(rec: Record<string, unknown> | null) {
+export function serializeRouteRecord(rec: Record<string, unknown> | null) {
   if (!rec) return null;
-  const muxId = Number(rec.repayment_mux_id ?? 0);
-  const fpHex = rec.fingerprint
-    ? `0x${Buffer.from(rec.fingerprint as Uint8Array).toString("hex")}`
-    : null;
-  const termsHex = rec.terms_commitment
-    ? `0x${Buffer.from(rec.terms_commitment as Uint8Array).toString("hex")}`
-    : null;
+  const muxId = Number(rec.mux_id ?? 0);
   const statusCode = Number(rec.status ?? 0);
+  const expectedStroops = BigInt((rec.expected_amount as bigint | number) ?? 0);
+  const floor14 = BigInt((rec.min_usd_price_14dec as bigint | number) ?? 0);
 
   return {
-    fingerprint: fpHex,
-    supplier: rec.supplier ? String(rec.supplier) : null,
-    buyer: rec.buyer ? String(rec.buyer) : null,
-    statusCode,
-    status: STATUS_LABELS[statusCode] || `Unknown(${statusCode})`,
-    dueDate: Number(rec.due_date ?? 0),
-    registeredAt: Number(rec.registered_at ?? 0),
-    attestedAt: Number(rec.attested_at ?? 0),
-    financedAt: Number(rec.financed_at ?? 0),
-    settledAt: Number(rec.settled_at ?? 0),
-    lender: rec.lender ? String(rec.lender) : null,
-    token: rec.token ? String(rec.token) : null,
-    termsCommitment: termsHex,
-    repaymentMuxId: muxId,
-    muxedContractAddress:
+    muxId,
+    muxedAddress:
       muxId > 0 ? encodeMuxedContractAddress(CONTRACT_ID, muxId) : null,
+    merchant: rec.merchant ? String(rec.merchant) : null,
+    token: rec.token ? String(rec.token) : null,
+    expectedAmountXlm: (Number(expectedStroops) / 1e7).toFixed(2),
+    minUsdFloor: (Number(floor14) / 1e14).toFixed(6),
+    splitCommitment: rec.split_commitment
+      ? `0x${Buffer.from(rec.split_commitment as Uint8Array).toString("hex")}`
+      : null,
+    statusCode,
+    status: ROUTE_STATUS_LABELS[statusCode] || `Unknown(${statusCode})`,
+    createdAt: Number(rec.created_at ?? 0),
+    expiresAt: Number(rec.expires_at ?? 0),
+    paidAt: Number(rec.paid_at ?? 0),
+    payer: rec.payer ? String(rec.payer) : null,
   };
 }
 
 export async function fundEphemeralTestnetAccount(kp: Keypair) {
-  const res = await fetch(
-    `https://friendbot.stellar.org?addr=${encodeURIComponent(kp.publicKey())}`
-  );
-  if (!res.ok) {
-    throw new Error(`Friendbot failed (${res.status}) for ${kp.publicKey()}`);
+  const pk = kp.publicKey();
+  const urls = [
+    `https://horizon-testnet.stellar.org/friendbot?addr=${encodeURIComponent(pk)}`,
+    `https://friendbot.stellar.org?addr=${encodeURIComponent(pk)}`,
+  ];
+  let lastErr: unknown;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    for (const url of urls) {
+      try {
+        const res = await fetch(url);
+        if (res.ok) {
+          await res.json();
+          return;
+        }
+        lastErr = new Error(`HTTP ${res.status}`);
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+    await new Promise((r) => setTimeout(r, 600 * attempt));
   }
-  await res.json();
+  throw new Error(`Friendbot failed for ${pk}: ${String(lastErr)}`);
 }

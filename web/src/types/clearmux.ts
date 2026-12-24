@@ -1,16 +1,8 @@
-export interface RegistryStats {
-  totalRegistered: number;
-  totalAttested: number;
-  totalFinanced: number;
-  totalSettled: number;
-  totalCancelled?: number;
-}
-
-export interface TxRef {
-  hash: string;
-  ledger: number;
-  explorerUrl: string;
-  muxedContractAddress?: string;
+export interface RouterStats {
+  totalOpened: number;
+  totalPaid: number;
+  totalCancelled: number;
+  totalVolumeXlm: string;
 }
 
 export interface ProofData {
@@ -18,74 +10,72 @@ export interface ProofData {
   rpcUrl: string;
   contractId: string;
   tokenId: string;
+  oracleId: string;
   generatedAt: string;
-  invoiceDemo: {
-    offChainRef: string;
-    buyerEntity: string;
-    faceValueXlm: string;
-    advanceAXlm: string;
-    advanceAStroops?: string;
-    feeBpsA: number;
-    auditorSaltHex?: string;
-    poseidon2Fingerprint: string;
-    termsCommitmentA: string;
-    repaymentMuxId: number;
-    muxedContractAddress: string;
+  route: {
+    orderLabel: string;
+    muxId: number;
+    muxedAddress: string;
+    amountXlm: string;
+    amountStroops: string;
+    primaryShareXlm: string;
+    feeShareXlm: string;
+    feeBps: number;
+    liveXlmUsd: string;
+    minUsdFloor: string;
+    minUsdFloor14Dec: string;
+    splitCommitment: string;
+    receiptSalt: string;
+    contractCustodyXlm: string;
   };
   actors: {
-    supplier: string;
-    buyer: string;
-    lenderA: string;
-    lenderB: string;
+    merchant: string;
+    primaryRecipient: string;
+    feeRecipient: string;
+    payer: string;
   };
-  transactions: {
-    register: TxRef;
-    attest: TxRef;
-    financeByLenderA: TxRef;
-    doubleFinanceBlockedForLenderB: {
-      status: string;
-      contractError: string;
+  checks: {
+    openRoute: {
+      verdict: string;
+      hash: string;
+      ledger: number;
+      explorerUrl: string;
     };
-    settleViaMuxedContract: TxRef;
+    payMuxedOnce: {
+      verdict: string;
+      hash: string;
+      ledger: number;
+      explorerUrl: string;
+    };
+    replaySameMuxedAddress: {
+      verdict: string;
+      code: string;
+    };
+    tamperSplitOneBps: {
+      verdict: string;
+      code: string;
+    };
   };
-  registryStats: RegistryStats;
+  stats: RouterStats;
 }
 
-export interface SerializedInvoiceRecord {
-  fingerprint: string | null;
-  supplier: string | null;
-  buyer: string | null;
+export interface SerializedRouteRecord {
+  muxId: number;
+  muxedAddress: string | null;
+  merchant: string | null;
+  token: string | null;
+  expectedAmountXlm: string;
+  minUsdFloor: string;
+  splitCommitment: string | null;
   statusCode: number;
   status: string;
-  dueDate: number;
-  registeredAt: number;
-  attestedAt: number;
-  financedAt: number;
-  settledAt: number;
-  lender: string | null;
-  token: string | null;
-  termsCommitment: string | null;
-  repaymentMuxId: number;
-  muxedContractAddress: string | null;
-}
-
-export interface InspectResponse {
-  contractId: string;
-  rpcUrl: string;
-  stats: RegistryStats;
-  decodedMux: {
-    contractId: string;
-    muxId: number;
-    contractHashHex?: string;
-    muxIdHex?: string;
-  } | null;
-  record: SerializedInvoiceRecord | null;
-  error?: string;
+  createdAt: number;
+  expiresAt: number;
+  paidAt: number;
+  payer: string | null;
 }
 
 export interface WalletState {
   connected: boolean;
   publicKey: string | null;
-  network: string | null;
-  providerName: string | null;
 }

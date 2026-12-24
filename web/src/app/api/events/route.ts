@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   try {
     const limit = Math.min(
-      Math.max(Number(req.nextUrl.searchParams.get("limit") || 12), 1),
+      Math.max(Number(req.nextUrl.searchParams.get("limit") || 10), 1),
       40
     );
     const server = new rpc.Server(RPC_URL);
@@ -28,25 +28,12 @@ export async function GET(req: NextRequest) {
             ? `0x${Buffer.from(v).toString("hex")}`
             : String(v);
         });
-        const rawVal = scValToNative(ev.value);
-        const payload: Record<string, unknown> = {};
-        if (rawVal && typeof rawVal === "object") {
-          for (const [k, v] of Object.entries(rawVal)) {
-            payload[k] =
-              v instanceof Uint8Array
-                ? `0x${Buffer.from(v).toString("hex")}`
-                : typeof v === "bigint"
-                  ? v.toString()
-                  : v;
-          }
-        }
         return {
           ledger: ev.ledger,
           txHash: ev.txHash,
           explorerUrl: `https://stellar.expert/explorer/testnet/tx/${ev.txHash}`,
           eventName: topics[0] || "contract_event",
-          fingerprint: topics[1] || null,
-          payload,
+          muxId: topics[1] || null,
         };
       })
       .reverse();

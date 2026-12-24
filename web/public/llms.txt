@@ -1,48 +1,25 @@
-# ClearMux — AI & Agent Protocol Specification (llms.txt)
+# ClearMux — Protocol Specification (llms.txt)
 
-> Private Invoice Uniqueness Registry & Muxed Repayment Router on Stellar Protocol 30 ("Bell").
+> Single-contract Protocol 30 `W...` virtual checkout & private BN254 Poseidon2 revenue-split router with Reflector SEP-40 USD floor enforcement on Stellar.
 
-## Network & Contracts
-- Network: Stellar Testnet (Protocol 30)
+## Live Stellar Testnet Deployment
+- Network: Stellar Testnet (Protocol 30 "Bell")
 - Soroban RPC: https://soroban-testnet.stellar.org
-- ClearMux v3 Contract ID: CDTRVFTFCQ5GOD5JVFTEC3HY2MXJFEBRTUUPDE7AP4ED7UFOTR3YLM7B
-- Default Settlement Asset (Testnet Native XLM SAC): CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC
-- Reflector SEP-40 Fiat Oracle (Testnet): CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W
-- Reflector SEP-40 Crypto Oracle (Testnet): CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63
+- ClearMux Contract ID: CBW4RDZVMWM4GXWFXNT7UVZNRS2LZMZCQSC7WOOBFZL76CYGWNHG3JYD
+- Settlement Token (Native XLM SAC): CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC
+- Reflector SEP-40 Crypto Oracle: CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63
 
-## Primitives Used
-1. Protocol 25 ("X-Ray" / CAP-0075): `env.crypto_hazmat().poseidon2_permutation` over `BN254` (`t=3, d=5, R_F=8, R_P=56`).
-2. Protocol 30 ("Bell" / CAP-0084): `MuxedAddress` (`W...` strkey) virtual invoice repayment routing (`address()` + `id()`).
-3. Protocol 26 ("Yardstick"): 90-day persistent ledger TTL extension (`1_555_200` ledgers).
-4. SEP-40 Multi-Oracle FX Guard: Median + staleness + deviation bps guard across Reflector feeds.
-5. Stellar Wallets Kit (`@creit.tech/stellar-wallets-kit` v2.8): Multi-wallet browser signing (Varial, MetaMask Stellar, xBull, Albedo, LOBSTR).
+## Mechanism
+1. `compute_split_commitment(primary_recipient, fee_recipient, fee_bps, salt)` — Protocol 25 CAP-0075 native BN254 `poseidon2_permutation` hides recipient wallets and fee split on-chain.
+2. `open_route(merchant, token, expected_amount, split_commitment, min_usd_price_14dec, expires_at)` — Allocates a 64-bit `mux_id` encoding a Protocol 30 CAP-0084 `W...` checkout address.
+3. `pay_muxed_route(payer, muxed_destination: MuxedAddress, ...)` — Extracts `mux_id` from `W...`, verifies Reflector SEP-40 price >= `min_usd_price_14dec`, verifies the Poseidon2 split proof (`SplitProofInvalid` on 1-bps tamper), transfers funds directly to recipients (`0` contract custody), and marks route `Paid` (`RouteAlreadyPaid` on replay).
 
-## Exported Contract Functions (15)
-- `compute_invoice_fingerprint`
-- `compute_terms_commitment`
-- `verify_terms_commitment`
-- `quote_fx_price_guard`
-- `register_invoice`
-- `attest_invoice`
-- `cancel_invoice`
-- `finance_invoice`
-- `finance_invoice_fx_guarded`
-- `settle_invoice`
-- `verify_mux_target`
-- `check_status`
-- `get_invoice`
-- `get_invoice_by_mux_id`
-- `get_stats`
-
-## MCP Server (10 Tools)
-Run `node mcp/src/index.mjs`:
-- `clearmux_check_uniqueness`
-- `clearmux_compute_fingerprint`
-- `clearmux_compute_terms_commitment`
-- `clearmux_verify_terms_audit`
+## MCP Tools (`node mcp/src/index.mjs`)
+- `clearmux_compute_split_commitment`
+- `clearmux_verify_split_receipt`
+- `clearmux_inspect_route`
 - `clearmux_encode_w_address`
 - `clearmux_decode_w_address`
-- `clearmux_inspect_invoice`
-- `clearmux_get_stats`
-- `clearmux_query_events`
 - `clearmux_quote_fx_guard`
+- `clearmux_query_events`
+- `clearmux_get_stats`
