@@ -3,7 +3,7 @@ export const CLEARMUX_CONFIG = {
   rpcUrl: process.env.STELLAR_RPC_URL || "https://soroban-testnet.stellar.org",
   contractId:
     process.env.CLEARMUX_CONTRACT_ID ||
-    "CDTRVFTFCQ5GOD5JVFTEC3HY2MXJFEBRTUUPDE7AP4ED7UFOTR3YLM7B",
+    "CBW4RDZVMWM4GXWFXNT7UVZNRS2LZMZCQSC7WOOBFZL76CYGWNHG3JYD",
   tokenId:
     process.env.CLEARMUX_TOKEN_ID ||
     "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
@@ -14,11 +14,9 @@ export const CLEARMUX_CONFIG = {
   reflectorCryptoOracle: "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
 };
 
-export const INVOICE_STATUS_NAMES = {
-  0: "Unregistered",
-  1: "Registered",
-  2: "BuyerAttested",
-  3: "Financed",
-  4: "Settled",
-  5: "Cancelled",
+export const ROUTE_STATUS_NAMES = {
+  0: "Unopened",
+  1: "Open",
+  2: "Paid",
+  3: "Cancelled",
 };

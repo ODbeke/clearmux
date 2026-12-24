@@ -16,18 +16,18 @@ test("MCP rejects unknown tool names with structured isError payload", async () 
   assert.match(res.result.content[0].text, /Unknown ClearMux MCP tool/);
 });
 
-test("MCP rejects malformed fingerprint hex in clearmux_check_uniqueness", async () => {
+test("MCP rejects malformed query in clearmux_inspect_route", async () => {
   const res = await handleJsonRpcMessage({
     jsonrpc: "2.0",
     id: 11,
     method: "tools/call",
     params: {
-      name: "clearmux_check_uniqueness",
-      arguments: { fingerprintHex: "0x1234" },
+      name: "clearmux_inspect_route",
+      arguments: { query: "invalid-address" },
     },
   });
   assert.equal(res.result.isError, true);
-  assert.match(res.result.content[0].text, /64 hex characters/);
+  assert.match(res.result.content[0].text, /Supply a Protocol 30 W/);
 });
 
 test("MCP rejects unknown JSON-RPC methods with -32601 error code", async () => {

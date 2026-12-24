@@ -4,7 +4,7 @@ import { CLEARMUX_CONFIG } from "../config.mjs";
 export const queryEventsTool = {
   name: "clearmux_query_events",
   description:
-    "Queries live ClearMux Soroban contract events (InvoiceRegistered, InvoiceAttested, InvoiceFinanced, InvoiceSettled, InvoiceCancelledEvent) directly via Soroban RPC getEvents.",
+    "Queries live ClearMux Soroban contract events (route_opened, route_paid, route_cancelled_event) directly via Soroban RPC getEvents.",
   inputSchema: {
     type: "object",
     properties: {
@@ -51,7 +51,7 @@ export const queryEventsTool = {
         ledger: ev.ledger,
         txHash: ev.txHash,
         eventName: topics[0] || "contract_event",
-        fingerprint: topics[1] || null,
+        muxId: topics[1] || null,
         payload,
       };
     });

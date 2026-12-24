@@ -4,7 +4,7 @@ import { simulateClearMux } from "../rpcClient.mjs";
 export const getRegistryStatsTool = {
   name: "clearmux_get_stats",
   description:
-    "Fetches live aggregate invoice lifecycle metrics from ClearMux on Stellar Testnet (Protocol 30).",
+    "Fetches live aggregate checkout route metrics from ClearMux on Stellar Testnet (Protocol 30).",
   inputSchema: {
     type: "object",
     properties: {},
@@ -15,11 +15,10 @@ export const getRegistryStatsTool = {
       network: CLEARMUX_CONFIG.network,
       contractId: CLEARMUX_CONFIG.contractId,
       stats: {
-        totalRegistered: Number(raw.total_registered ?? 0),
-        totalAttested: Number(raw.total_attested ?? 0),
-        totalFinanced: Number(raw.total_financed ?? 0),
-        totalSettled: Number(raw.total_settled ?? 0),
+        totalOpened: Number(raw.total_opened ?? 0),
+        totalPaid: Number(raw.total_paid ?? 0),
         totalCancelled: Number(raw.total_cancelled ?? 0),
+        totalVolumeStroops: BigInt(raw.total_volume_stroops ?? 0).toString(),
       },
     };
   },

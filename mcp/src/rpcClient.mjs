@@ -5,7 +5,7 @@ import {
   rpc,
   scValToNative,
 } from "@stellar/stellar-sdk";
-import { CLEARMUX_CONFIG, INVOICE_STATUS_NAMES } from "./config.mjs";
+import { CLEARMUX_CONFIG, ROUTE_STATUS_NAMES } from "./config.mjs";
 import { encodeMuxedContract } from "./muxCodec.mjs";
 
 export async function simulateClearMux(method, args = []) {
@@ -27,32 +27,26 @@ export async function simulateClearMux(method, args = []) {
   return scValToNative(sim.result.retval);
 }
 
-export function formatInvoiceRecord(rec) {
+export function formatCheckoutRoute(rec) {
   if (!rec) return null;
   const statusCode = Number(rec.status ?? 0);
-  const muxId = Number(rec.repayment_mux_id ?? 0);
+  const muxId = Number(rec.mux_id ?? 0);
   return {
-    fingerprint: rec.fingerprint
-      ? `0x${Buffer.from(rec.fingerprint).toString("hex")}`
-      : null,
-    supplier: rec.supplier ? String(rec.supplier) : null,
-    buyer: rec.buyer ? String(rec.buyer) : null,
-    statusCode,
-    status: INVOICE_STATUS_NAMES[statusCode] || `Unknown(${statusCode})`,
-    dueDate: Number(rec.due_date ?? 0),
-    registeredAt: Number(rec.registered_at ?? 0),
-    attestedAt: Number(rec.attested_at ?? 0),
-    financedAt: Number(rec.financed_at ?? 0),
-    settledAt: Number(rec.settled_at ?? 0),
-    lender: rec.lender ? String(rec.lender) : null,
+    muxId,
+    muxedAddress:
+      muxId > 0 ? encodeMuxedContract(CLEARMUX_CONFIG.contractId, muxId) : null,
+    merchant: rec.merchant ? String(rec.merchant) : null,
     token: rec.token ? String(rec.token) : null,
-    termsCommitment: rec.terms_commitment
-      ? `0x${Buffer.from(rec.terms_commitment).toString("hex")}`
+    expectedAmountStroops: BigInt(rec.expected_amount ?? 0).toString(),
+    minUsdPrice14Dec: BigInt(rec.min_usd_price_14dec ?? 0).toString(),
+    splitCommitment: rec.split_commitment
+      ? `0x${Buffer.from(rec.split_commitment).toString("hex")}`
       : null,
-    repaymentMuxId: muxId,
-    muxedContractAddress:
-      muxId > 0
-        ? encodeMuxedContract(CLEARMUX_CONFIG.contractId, muxId)
-        : null,
+    statusCode,
+    status: ROUTE_STATUS_NAMES[statusCode] || `Unknown(${statusCode})`,
+    createdAt: Number(rec.created_at ?? 0),
+    expiresAt: Number(rec.expires_at ?? 0),
+    paidAt: Number(rec.paid_at ?? 0),
+    payer: rec.payer ? String(rec.payer) : null,
   };
 }
