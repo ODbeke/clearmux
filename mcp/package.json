@@ -1,0 +1,14 @@
+{
+  "name": "@clearmux/mcp-server",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Model Context Protocol (MCP) server for AI credit & treasury agents interacting with ClearMux on Stellar Protocol 30",
+  "bin": {
+    "clearmux-mcp": "./src/index.mjs"
+  },
+  "scripts": {
+    "start": "node ./src/index.mjs",
+    "test": "node --test ./test/mcp.test.mjs"
+  }
+}
