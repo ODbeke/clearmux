@@ -2,7 +2,7 @@
 
 [![ClearMux CI](https://github.com/ODbeke/clearmux/actions/workflows/ci.yml/badge.svg)](https://github.com/ODbeke/clearmux/actions/workflows/ci.yml)
 
-**Private Invoice Uniqueness Registry & Muxed Repayment Router on Stellar Protocol 30 ("Bell").**
+**Private Invoice Uniqueness Registry, Reflector SEP-40 FX Guard & Muxed Repayment Router on Stellar Protocol 30 ("Bell").**
 
 > Finance every emerging-market SME invoice **strictly once** — without exposing invoice numbers, buyer identities, face values, or competing lenders' discount terms on-chain.
 
@@ -13,53 +13,50 @@
 | Artifact | Value |
 | --- | --- |
 | **Network** | Stellar Testnet (Protocol 30 "Bell") |
-| **Contract ID (v2 — 13 functions)** | [`CC44DRYFXTYANS7GVJFRWF6RL5X6TKDAIS5RTN2A45R7Y4FGQS27IGY5`](https://lab.stellar.org/r/testnet/contract/CC44DRYFXTYANS7GVJFRWF6RL5X6TKDAIS5RTN2A45R7Y4FGQS27IGY5) |
-| **WASM Hash** | `a375f136f7df5859bf1f34005846aaf20ea19f0b59d86b22a42cba73500c8c52` (`17,856 bytes` optimized) |
-| **Deploy Tx** | [`9c463a1fcbd9f922f3cf51f6729db9831071a126b56f80e6252eaf1826928443`](https://stellar.expert/explorer/testnet/tx/9c463a1fcbd9f922f3cf51f6729db9831071a126b56f80e6252eaf1826928443) |
-| **Tx 1 — Register (Poseidon2)** | [`b9b5bb2133fc9ce437f475dbc1279eafad06d4952f4bf45b7d7418ced5e6b4cb`](https://stellar.expert/explorer/testnet/tx/b9b5bb2133fc9ce437f475dbc1279eafad06d4952f4bf45b7d7418ced5e6b4cb) |
-| **Tx 2 — Buyer Attest** | [`570304ab71dcb5a2dc8d60fdb6263ef497760909c165ccb27b883b5fbb82f056`](https://stellar.expert/explorer/testnet/tx/570304ab71dcb5a2dc8d60fdb6263ef497760909c165ccb27b883b5fbb82f056) |
-| **Tx 3 — Lender A Finances (`mux_id=100001`)** | [`f291b4161d2217c90b7918a34b9b789b1edd13244f6362925c2c2593a0e3ca2e`](https://stellar.expert/explorer/testnet/tx/f291b4161d2217c90b7918a34b9b789b1edd13244f6362925c2c2593a0e3ca2e) |
+| **Contract ID (v3 — 15 functions)** | [`CDTRVFTFCQ5GOD5JVFTEC3HY2MXJFEBRTUUPDE7AP4ED7UFOTR3YLM7B`](https://lab.stellar.org/r/testnet/contract/CDTRVFTFCQ5GOD5JVFTEC3HY2MXJFEBRTUUPDE7AP4ED7UFOTR3YLM7B) |
+| **WASM Hash** | `8f994a628892cd0f21797cf026d047192e206287d5b684e033aee6aaad0d6ab6` (`23,192 bytes` optimized) |
+| **Deploy Tx** | [`154b6d24cf665eb092ef66c87f0424be862c07bc18f6cff55a7ec515fe722d2f`](https://stellar.expert/explorer/testnet/tx/154b6d24cf665eb092ef66c87f0424be862c07bc18f6cff55a7ec515fe722d2f) |
+| **Tx 1 — Register (Poseidon2)** | [`091750acd1838c4a7e0e10c161bcd2b964411ff9fe87c2fa9c62b41ab1a80945`](https://stellar.expert/explorer/testnet/tx/091750acd1838c4a7e0e10c161bcd2b964411ff9fe87c2fa9c62b41ab1a80945) |
+| **Tx 2 — Buyer Attest** | [`2c36e756a8ca05f332eaebb549f92f53874f3b92b928243a7454ee96afec2b3b`](https://stellar.expert/explorer/testnet/tx/2c36e756a8ca05f332eaebb549f92f53874f3b92b928243a7454ee96afec2b3b) |
+| **Tx 3 — Lender A Finances (`mux_id=100001`)** | [`326b5d0a7426d81b4a31e224a1495dcc3ea06b626fd33f8a1a4ef1f9b1e34c7d`](https://stellar.expert/explorer/testnet/tx/326b5d0a7426d81b4a31e224a1495dcc3ea06b626fd33f8a1a4ef1f9b1e34c7d) |
 | **Lender B Double-Finance Attempt** | **Blocked on-chain:** `Error(Contract, #4)` (`ClearMuxError::AlreadyFinanced`) |
 | **Selective Auditor Terms Proof** | **Verified on-chain (`true`); `+1 bps` tampered fee rejected (`false`)** |
-| **Protocol 30 `W...` Repayment Address** | `WC44DRYFXTYANS7GVJFRWF6RL5X6TKDAIS5RTN2A45R7Y4FGQS27IAAAAAAAAAMGUHXKC` |
-| **Tx 4 — Buyer Settles via `W...` Address** | [`19c818488da2f9d834b104bdf364b390490df7075fe61c794c8c6d98cc31c141`](https://stellar.expert/explorer/testnet/tx/19c818488da2f9d834b104bdf364b390490df7075fe61c794c8c6d98cc31c141) |
-
-*(Initial v1 deployment remains verifiable at `CDXVZFZSL3GHBZM7G5YIROSJWYQIHMBTMC6B6FUEJ47IOIWUZ2XVJRSO`.)*
+| **Reflector SEP-40 FX Guard** | **Verified live on Testnet against Reflector Fiat (`EUR/USD`) & Crypto (`XLM/USD`)** |
+| **Protocol 30 `W...` Repayment Address** | `WDTRVFTFCQ5GOD5JVFTEC3HY2MXJFEBRTUUPDE7AP4ED7UFOTR3YKAAAAAAAAAMGUF3KW` |
+| **Tx 4 — Buyer Settles via `W...` Address** | [`cc01298a53ca405c286fff086ce11cdfc0e58b054e5a576815647364e28e6a83`](https://stellar.expert/explorer/testnet/tx/cc01298a53ca405c286fff086ce11cdfc0e58b054e5a576815647364e28e6a83) |
 
 ---
 
 ## What It Does & Who It Is For
 
-**Who it is for:** Emerging-market SME suppliers (e.g., Nigerian, Kenyan, Ghanaian, and Brazilian trade exporters) who need working capital against buyer-approved receivables, and credit funds / DeFi factoring desks who require cryptographic protection against **double-financing fraud** (the failure behind the multi-billion-dollar First Brands and Tricolor collapses).
+**Who it is for:** Emerging-market SME suppliers (e.g., Nigerian, Kenyan, Ghanaian, and Brazilian exporters) seeking working capital against buyer-approved receivables, and credit funds / factoring desks requiring cryptographic protection against **double-financing fraud** (the failure behind the multi-billion-dollar First Brands and Tricolor collapses).
 
 **How ClearMux combines Stellar's 2026 upgrades:**
 1. **Protocol 25 ("X-Ray" / CAP-0075) Native BN254 Poseidon2 (`poseidon2_permutation`):**
-   - Commits each invoice to a deterministic 32-byte BN254 Poseidon2 `fingerprint` and commits the winning lender's private discount rate to a salted `terms_commitment`.
-   - Competing lenders get an instant `AlreadyFinanced` proof without seeing invoice sizes or Lender A's deal book, while authorized auditors can verify disclosed terms via `verify_terms_commitment`.
+   - Commits each invoice to a deterministic 32-byte BN254 Poseidon2 `fingerprint` and hides the winning lender's discount rate behind a salted `terms_commitment`, with `verify_terms_commitment` for selective auditor disclosure.
 2. **Protocol 30 ("Bell" / CAP-0084) Muxed Contract Addresses (`W...`):**
-   - Every financed invoice gets a unique 64-bit `repayment_mux_id`, producing a dedicated **`W...` muxed contract address** encoding `(contract_id, repayment_mux_id)`.
-   - When the buyer calls `settle_invoice` targeting that `W...` address, ClearMux validates `muxed.address() == env.current_contract_address()`, extracts `muxed.id()`, and routes repayment atomically to the winning lender.
-3. **90-Day Ledger TTL + Non-Custodial SAC Routing:**
-   - Automatically extends persistent state TTL to `1,555,200` ledgers (~90 days) for real trade-finance maturities and holds `0` token balance across all transitions.
-4. **AI Agent Tooling (8-Tool MCP Server + Stellar Skill + `/llms.txt`):**
-   - Includes a zero-build stdio MCP server (`mcp/src/index.mjs`), an Agent Skill (`skills/clearmux-factoring/SKILL.md`), and `/llms.txt`.
+   - Every financed invoice gets a unique 64-bit `repayment_mux_id`, generating a dedicated **`W...` muxed contract address** encoding `(contract_id, repayment_mux_id)` so one contract routes millions of virtual invoice repayments atomically.
+3. **Multi-Oracle SEP-40 / Reflector FX Price & Staleness Guard:**
+   - `quote_fx_price_guard` and `finance_invoice_fx_guarded` read 1..=N SEP-40 oracles (connected live to Reflector Fiat & Crypto feeds on Testnet), enforce `max_staleness_secs` and `max_deviation_bps`, and compute the median price before advancing capital on cross-currency invoices.
+4. **Protocol 26 ("Yardstick") 90-Day TTL + Soroban RPC `getEvents` + Stellar Wallets Kit:**
+   - Extends persistent state TTL to `1,555,200` ledgers (~90 days), streams typed contract events via Soroban RPC `getEvents`, and supports multi-wallet browser signing (Varial, MetaMask Stellar, xBull, Albedo, LOBSTR) via `@creit.tech/stellar-wallets-kit`.
+5. **AI Credit Agent Tooling (10-Tool MCP Server + Stellar Skill + `/llms.txt`):**
+   - Ships with a zero-build stdio MCP server (`mcp/src/index.mjs`), an Agent Skill (`skills/clearmux-factoring/SKILL.md`), and `/llms.txt`.
 
 ---
 
 ## How to Run
 
 ### Prerequisites
-- **Node.js `22.12+`** (tested on Node `22.14` and `25.8`)
+- **Node.js `22.12+`**
 - *(Optional, only if rebuilding the Rust contract)* Rust (`wasm32v1-none`) and **Stellar CLI `30.0.1+`**
 
-### One-Command Live Testnet Proof (CLI)
-Funds 4 fresh Friendbot accounts, runs all 4 Soroban Testnet transactions + double-financing block + selective auditor disclosure proof + `W...` muxed settlement:
-
+### One-Command Live Testnet Proof + Reflector FX Guard + RPC Events (CLI)
 ```bash
-npm install && npm run demo && npm run verify
+npm install && npm run demo && npm run verify && npm run fx:quote && npm run events
 ```
 
-### Run All Unit, Property Fuzzer, CLI & MCP Tests
+### Run All 16 Soroban Rust Suites (incl. 200-Step Property Fuzzer), CLI & 10-Tool MCP Tests
 ```bash
 npm run test:all
 ```
@@ -68,14 +65,14 @@ npm run test:all
 ```bash
 npm --prefix web install && npm run web
 ```
-Open `http://localhost:3000` (includes 1-click live Testnet runner, `+1 bps` auditor tamper tester, CAP-0084 40-byte `W...` encoder, live RPC inspector, and optional Varial/Freighter wallet connect).
+Open `http://localhost:3000` (includes 1-click live Testnet runner, Stellar Wallets Kit multi-wallet signing, Reflector SEP-40 FX Guard, live Soroban RPC event stream, `+1 bps` auditor tamper tester, and CAP-0084 40-byte `W...` encoder).
 
 ---
 
 ## Honest Disclosure (Scope & Limitations)
-- **Default demo token:** The 1-command Friendbot demo uses Testnet's Native XLM SAC (`CDLZFC3...HCYSC`) so judges require zero manual trustline setup. The contract itself accepts any Stellar Asset Contract (`USDC`, `EURC`, `PYUSD`) via `token: Address` and enforces `TokenMismatch` on settlement (verified in `tests::multi_token`).
-- **Privacy boundary:** Contract storage never holds plaintext invoice numbers, buyer names, face values, or lender fee bps — only BN254 Poseidon2 digests. Standard SAC token transfer amounts remain visible in token transfer events; hiding settlement transfer amounts themselves would pair ClearMux with Stellar Confidential Tokens in a future iteration.
-- **Off-chain negotiation:** Invoice PDF delivery and bilateral bid negotiation occur off-chain; ClearMux enforces on-chain uniqueness, buyer attestation, atomic advance, selective auditor verification, and `W...` muxed repayment routing.
+- **Default demo token:** The 1-command Friendbot demo uses Testnet's Native XLM SAC (`CDLZFC3...HCYSC`) so judges require zero manual trustline setup. The contract accepts any Stellar Asset Contract (`USDC`, `EURC`, `PYUSD`) and enforces `TokenMismatch` on settlement.
+- **Privacy boundary:** Contract storage never stores plaintext invoice numbers, buyer names, face values, or lender fee bps — only BN254 Poseidon2 digests. Standard SAC token transfer amounts remain visible in token transfer events unless paired with OpenZeppelin Confidential Tokens in a future iteration.
+- **Off-chain negotiation:** Invoice PDF exchange and bilateral bid negotiation happen off-chain; ClearMux enforces on-chain uniqueness, buyer attestation, FX staleness/spread guards, atomic advance, selective auditor verification, and `W...` muxed repayment routing.
 
 ---
 
