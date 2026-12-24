@@ -26,7 +26,7 @@ export function McpIntegrationCard() {
       <div className="md:col-span-7 space-y-2.5">
         <div className="inline-flex items-center gap-1.5 text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 rounded-full">
           <Bot className="w-3.5 h-3.5" />
-          <span>AI Credit Agent Ready · 8 MCP Tools + llms.txt</span>
+          <span>AI Credit Agent Ready · 10 MCP Tools + Stellar Skill + llms.txt</span>
         </div>
         <h2 className="text-base font-semibold text-white">
           Plug Autonomous Factoring &amp; Treasury Agents directly into ClearMux
@@ -38,9 +38,9 @@ export function McpIntegrationCard() {
           <span className="mono text-emerald-300">
             clearmux_check_uniqueness
           </span>
-          , compute Protocol 25 Poseidon2 digests, verify selective auditor
-          disclosures, and decode Protocol 30 <span className="mono">W...</span>{" "}
-          repayment targets before disbursing capital.
+          , query live Reflector SEP-40 FX guards, stream contract events, and
+          decode Protocol 30 <span className="mono">W...</span> repayment
+          targets before disbursing capital.
         </p>
         <a
           href="/llms.txt"
