@@ -27,7 +27,8 @@ one deployed C... contract  →  mints a W... address per order  →  checks Ref
 4. **Protocol-Level Single-Pay Guarantee & Zero Custody:** Funds split directly `payer -> primary` and `payer -> fee_desk` (`0.00` retained in contract, verified across a 200-step state-machine fuzzer). Paying a settled `W...` address twice refuses with `RouteAlreadyPaid (#3)`.
 5. **AI Agent & Multi-Wallet Ready:** Ships with an 8-tool stdio MCP server (`mcp/src/index.mjs`), Stellar Skill (`skills/clearmux-router/SKILL.md`), `/llms.txt`, and **Stellar Wallets Kit v2.8** browser signing.
 
-### Live Stellar Testnet Receipts (Protocol 30)
+### Live Demo & Stellar Testnet Receipts (Protocol 30)
+- **Live Web App:** https://clearmux.vercel.app (Interactive Testnet Runner: https://clearmux.vercel.app/try)
 - **Contract ID:** `CBW4RDZVMWM4GXWFXNT7UVZNRS2LZMZCQSC7WOOBFZL76CYGWNHG3JYD`
 - **Deploy Tx:** `ee254574f19682aa79344ae0a72b84a9bb426b94226b076e4b78c5627fa36b62`
 - **Open Route `#100001` Tx:** `e743795df27d28621d5125862d0bc9df9c6598bce884c637587441d35ce7a5fa`

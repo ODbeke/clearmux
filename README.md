@@ -1,5 +1,6 @@
 # ClearMux
 
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-clearmux.vercel.app-1746d4)](https://clearmux.vercel.app)
 [![CI](https://github.com/ODbeke/clearmux/actions/workflows/ci.yml/badge.svg)](https://github.com/ODbeke/clearmux/actions/workflows/ci.yml)
 [![Protocol](https://img.shields.io/badge/Stellar-Protocol%2030%20Bell-0f141c)](#every-2026-stellar-primitive-it-uses)
 [![Contract](https://img.shields.io/badge/Soroban%20WASM-20.4%20KB-1746d4)](#what-is-real-with-receipts)
@@ -16,7 +17,7 @@ ClearMux uses **Protocol 30 `W...` Muxed Contract Addresses (CAP-0084)** so one 
 one deployed C... contract  →  mints a W... address per order  →  checks Reflector USD floor & splits payment privately via Poseidon2, once
 ```
 
-Built for **Stellar Hacks: Full Orbit** (December 2026). Deployed and verified on Stellar Testnet (Protocol 30).
+Built for **Stellar Hacks: Full Orbit** (December 2026). Deployed and verified on Stellar Testnet (Protocol 30) — **Live app: [https://clearmux.vercel.app](https://clearmux.vercel.app)** ([run a live Testnet split at `/try`](https://clearmux.vercel.app/try)).
 
 ---
 
@@ -24,8 +25,8 @@ Built for **Stellar Hacks: Full Orbit** (December 2026). Deployed and verified o
 
 | Step | What to do | What you should see |
 | --- | --- | --- |
-| 1 | Start the desk (`npm --prefix web install && npm run web`) or run `npm install && npm run demo` | A live **Clearing Voucher** showing a 69-character Protocol 30 `W...` address and its 40-byte CAP-0084 breakdown (`32B contract hash` + `8B route ID`) |
-| 2 | Click **Run live clearing cycle on Testnet** (no wallet or `.env` needed) | `open_route` (`ALLOW`) mints a fresh `W...` route and anchors the 32-byte BN254 Poseidon2 split digest on-chain |
+| 1 | Open **[https://clearmux.vercel.app](https://clearmux.vercel.app)** (or run locally with `npm --prefix web install && npm run web`) | Plain-English overview of the verified Testnet payment (`85.00 / 15.00 XLM` split, `0.00 XLM` custody) + collapsible technical proof drawer (`W...` address, Poseidon2 digest, tx links) |
+| 2 | Click **Run a live test →** (`/try`) and hit **Run live test** (uses auto-funded Testnet sandbox wallets by default, or toggle custom `G...` payout wallets) | `open_route` (`ALLOW`) mints a fresh `W...` route and anchors the 32-byte BN254 Poseidon2 split digest on-chain |
 | 3 | Settle the `W...` address once | `pay_muxed_route` (`SETTLED`) checks live Reflector `XLM/USD >= floor`, splits `85.00 + 15.00 XLM` directly to the recipients, and leaves `0.00 XLM` in the contract |
 | 4 | Pay the same `W...` address a second time | `REFUSE` — `Error(Contract, #3) · RouteAlreadyPaid` (`0` stroops moved) |
 | 5 | Toggle **Tamper (+1)** vs **Honest** in Row `04` | `REFUSE` (`SplitProofInvalid`) when the fee share is altered by `1 bps`; `MATCH` when the exact Poseidon2 pre-image is supplied |
