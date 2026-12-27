@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { ClearMuxLogo } from "@/components/ClearMuxLogo";
 import { shortAddr } from "@/lib/format";
 import {
   disconnectStellarWallet,
@@ -57,9 +58,7 @@ export function TopNav({ contractId, wallet, onWalletChange }: TopNavProps) {
       <div className="max-w-[1040px] mx-auto px-5 h-[56px] flex items-center justify-between gap-4">
         <div className="flex items-center gap-6">
           <Link href="/" className="flex items-center gap-2.5">
-            <span className="w-[22px] h-[22px] bg-[var(--ink)] text-white mono text-[11px] font-semibold inline-flex items-center justify-center">
-              C
-            </span>
+            <ClearMuxLogo size={24} />
             <span className="font-semibold tracking-tight text-[15px]">
               ClearMux
             </span>
