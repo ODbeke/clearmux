@@ -38,7 +38,7 @@ pub fn setup_ctx() -> RouterCtx {
     let payer = Address::generate(&env);
     let second_payer = Address::generate(&env);
 
-    let initial = 500_000_0000000_i128;
+    let initial = 5_000_000_000_000_i128;
     admin_client.mint(&payer, &initial);
     admin_client.mint(&second_payer, &initial);
 

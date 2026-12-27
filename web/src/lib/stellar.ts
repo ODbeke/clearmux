@@ -18,6 +18,7 @@ export const TOKEN_ID =
   process.env.CLEARMUX_TOKEN_ID ||
   "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
 export const VIEWER_PUBLIC_KEY =
+  process.env.CLEARMUX_VIEWER_PK ||
   "GDXS7VIXDZABVVKRUY5IMMW5XN4P5WDSUG3HVCROGGW635GM5QZKKWIV";
 
 export const REFLECTOR_FIAT_ORACLE =
@@ -112,8 +113,7 @@ export function serializeRouteRecord(rec: Record<string, unknown> | null) {
   };
 }
 
-export async function fundEphemeralTestnetAccount(kp: Keypair) {
-  const pk = kp.publicKey();
+export async function fundPublicKeyOnTestnet(pk: string) {
   const urls = [
     `https://horizon-testnet.stellar.org/friendbot?addr=${encodeURIComponent(pk)}`,
     `https://friendbot.stellar.org?addr=${encodeURIComponent(pk)}`,
@@ -135,4 +135,8 @@ export async function fundEphemeralTestnetAccount(kp: Keypair) {
     await new Promise((r) => setTimeout(r, 600 * attempt));
   }
   throw new Error(`Friendbot failed for ${pk}: ${String(lastErr)}`);
+}
+
+export async function fundEphemeralTestnetAccount(kp: Keypair) {
+  return fundPublicKeyOnTestnet(kp.publicKey());
 }

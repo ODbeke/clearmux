@@ -8,3 +8,7 @@ target/
 !.env.example
 .DS_Store
 *.tsbuildinfo
+.vercel/
+web/.vercel/
+web/.env
+web/.env.*

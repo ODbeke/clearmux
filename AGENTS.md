@@ -21,8 +21,8 @@ npm run demo && npm run verify
 npm run test:all
 ```
 
-## 4. Run or build the Clearing Desk web app
+## 4. Run or build the web app (live at https://clearmux.vercel.app)
 ```bash
 npm --prefix web install && npm run web
 ```
-*(Production build check: `npm run web:build`.)*
+*(Typecheck & production build check: `npm --prefix web run typecheck && npm run web:build`.)*

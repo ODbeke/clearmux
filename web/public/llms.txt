@@ -3,6 +3,8 @@
 > Single-contract Protocol 30 `W...` virtual checkout & private BN254 Poseidon2 revenue-split router with Reflector SEP-40 USD floor enforcement on Stellar.
 
 ## Live Stellar Testnet Deployment
+- Web App: https://clearmux.vercel.app
+- Interactive Live Testnet Runner: https://clearmux.vercel.app/try
 - Network: Stellar Testnet (Protocol 30 "Bell")
 - Soroban RPC: https://soroban-testnet.stellar.org
 - ClearMux Contract ID: CBW4RDZVMWM4GXWFXNT7UVZNRS2LZMZCQSC7WOOBFZL76CYGWNHG3JYD

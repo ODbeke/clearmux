@@ -40,31 +40,3 @@ export function encodeClientMuxedContract(
       .join(""),
   };
 }
-
-export function decodeClientMuxedContract(wAddress: string): MuxByteBreakdown {
-  const trimmed = wAddress.trim();
-  if (!StrKey.isValidMuxedContract(trimmed)) {
-    throw new Error("Address must be a valid Protocol 30 W... muxed contract strkey");
-  }
-  const raw = StrKey.decodeMuxedContract(trimmed);
-  const contractBytes = raw.slice(0, 32);
-  const idBytes = raw.slice(32, 40);
-  const view = new DataView(
-    idBytes.buffer,
-    idBytes.byteOffset,
-    idBytes.byteLength
-  );
-  const idBig = view.getBigUint64(0, false);
-
-  return {
-    muxedAddress: trimmed,
-    contractId: StrKey.encodeContract(Buffer.from(contractBytes)),
-    muxId: idBig.toString(),
-    contractHashHex: Array.from(contractBytes)
-      .map((b) => b.toString(16).padStart(2, "0"))
-      .join(""),
-    muxIdHex: Array.from(idBytes)
-      .map((b) => b.toString(16).padStart(2, "0"))
-      .join(""),
-  };
-}

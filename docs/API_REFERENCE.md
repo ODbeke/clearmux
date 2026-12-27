@@ -13,7 +13,7 @@
 - `get_route(mux_id: u64) -> Option<CheckoutRoute>`
 - `get_stats() -> RouterStats`
 
-## 2. Clearing Desk Web Endpoints (`web/src/app/api`)
+## 2. Web App HTTP Endpoints (`web/src/app/api` · `https://clearmux.vercel.app/api`)
 - `GET /api/health` — Latest Protocol 30 ledger sequence and live Reflector `XLM/USD` median quote.
 - `GET /api/inspect?query=<W... | mux_id>` — Decodes `W...` strkey and reads live `CheckoutRoute` + `RouterStats`.
 - `POST /api/run-live-demo` — Runs a live 4-check clearing cycle on Stellar Testnet.

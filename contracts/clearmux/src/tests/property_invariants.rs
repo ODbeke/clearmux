@@ -42,12 +42,12 @@ fn test_property_invariants_zero_custody_and_exact_conservation_200_ops() {
             let mux_id = 100_001 + target_offset;
             if op == 1 {
                 let w = MuxedAddress::new(ctx.contract_id.clone(), mux_id);
-                let payer = if next_rand(&mut seed) % 2 == 0 {
+                let payer = if next_rand(&mut seed).is_multiple_of(2) {
                     &ctx.payer
                 } else {
                     &ctx.second_payer
                 };
-                let bps = if next_rand(&mut seed) % 5 == 0 {
+                let bps = if next_rand(&mut seed).is_multiple_of(5) {
                     1501 // occasional tampered split attempt
                 } else {
                     1500

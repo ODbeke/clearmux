@@ -5,6 +5,7 @@ import {
   Contract,
   Keypair,
   Networks,
+  StrKey,
   TransactionBuilder,
   nativeToScVal,
   rpc,
@@ -18,6 +19,7 @@ import {
   TOKEN_ID,
   encodeMuxedContractAddress,
   fundEphemeralTestnetAccount,
+  fundPublicKeyOnTestnet,
 } from "@/lib/stellar";
 
 export const dynamic = "force-dynamic";
@@ -113,15 +115,14 @@ export async function POST(req: NextRequest) {
     let feeAddr: string;
 
     if (customPrimary) {
-      try {
-        Address.fromString(customPrimary);
-        primaryAddr = customPrimary;
-      } catch {
+      if (!StrKey.isValidEd25519PublicKey(customPrimary)) {
         return NextResponse.json(
-          { error: "Invalid Freelancer wallet address. Must be a valid Stellar G... address." },
+          { error: "Invalid Freelancer wallet address. Must be a valid Stellar G... public key." },
           { status: 400 }
         );
       }
+      primaryAddr = customPrimary;
+      await server.getAccount(primaryAddr).catch(() => fundPublicKeyOnTestnet(primaryAddr));
     } else {
       const kp = Keypair.random();
       await fundEphemeralTestnetAccount(kp);
@@ -129,14 +130,15 @@ export async function POST(req: NextRequest) {
     }
 
     if (customFee) {
-      try {
-        Address.fromString(customFee);
-        feeAddr = customFee;
-      } catch {
+      if (!StrKey.isValidEd25519PublicKey(customFee)) {
         return NextResponse.json(
-          { error: "Invalid Agency wallet address. Must be a valid Stellar G... address." },
+          { error: "Invalid Agency wallet address. Must be a valid Stellar G... public key." },
           { status: 400 }
         );
+      }
+      feeAddr = customFee;
+      if (feeAddr !== primaryAddr) {
+        await server.getAccount(feeAddr).catch(() => fundPublicKeyOnTestnet(feeAddr));
       }
     } else {
       const kp = Keypair.random();
@@ -276,6 +278,9 @@ export async function POST(req: NextRequest) {
 
     const rawStats = await simulateRead(server, merchant, contract, "get_stats", []);
     const fmt = (s: bigint) => (Number(s) / 1e7).toFixed(2);
+    const expectedFeeStroops = (amountStroops * BigInt(feeBps)) / 10000n;
+    const expectedPrimaryStroops = amountStroops - expectedFeeStroops;
+    const sameRecipient = primaryAddr === feeAddr;
 
     return NextResponse.json({
       network: "Stellar Testnet (Protocol 30 Bell)",
@@ -290,8 +295,8 @@ export async function POST(req: NextRequest) {
         muxedAddress: muxedAddressW,
         amountXlm: fmt(amountStroops),
         amountStroops: amountStroops.toString(),
-        primaryShareXlm: fmt(pAfter - pBefore),
-        feeShareXlm: fmt(fAfter - fBefore),
+        primaryShareXlm: fmt(sameRecipient ? expectedPrimaryStroops : pAfter - pBefore),
+        feeShareXlm: fmt(sameRecipient ? expectedFeeStroops : fAfter - fBefore),
         feeBps,
         liveXlmUsd: (Number(liveXlmUsd14) / 1e14).toFixed(6),
         minUsdFloor: (Number(minUsdFloor14) / 1e14).toFixed(6),

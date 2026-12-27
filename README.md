@@ -28,8 +28,8 @@ Built for **Stellar Hacks: Full Orbit** (December 2026). Deployed and verified o
 | 1 | Open **[https://clearmux.vercel.app](https://clearmux.vercel.app)** (or run locally with `npm --prefix web install && npm run web`) | Plain-English overview of the verified Testnet payment (`85.00 / 15.00 XLM` split, `0.00 XLM` custody) + collapsible technical proof drawer (`W...` address, Poseidon2 digest, tx links) |
 | 2 | Click **Run a live test →** (`/try`) and hit **Run live test** (uses auto-funded Testnet sandbox wallets by default, or toggle custom `G...` payout wallets) | `open_route` (`ALLOW`) mints a fresh `W...` route and anchors the 32-byte BN254 Poseidon2 split digest on-chain |
 | 3 | Settle the `W...` address once | `pay_muxed_route` (`SETTLED`) checks live Reflector `XLM/USD >= floor`, splits `85.00 + 15.00 XLM` directly to the recipients, and leaves `0.00 XLM` in the contract |
-| 4 | Pay the same `W...` address a second time | `REFUSE` — `Error(Contract, #3) · RouteAlreadyPaid` (`0` stroops moved) |
-| 5 | Toggle **Tamper (+1)** vs **Honest** in Row `04` | `REFUSE` (`SplitProofInvalid`) when the fee share is altered by `1 bps`; `MATCH` when the exact Poseidon2 pre-image is supplied |
+| 4 | Pay the same `W...` address a second time | `BLOCKED` / `REFUSE` — `Error(Contract, #3) · RouteAlreadyPaid` (`0` stroops moved) |
+| 5 | Toggle **Check original (15.00%)** vs **Tamper (+0.01%)** in step `4` | `BLOCKED` (`SplitProofInvalid #11`) when the fee share is altered by `0.01%` (`1 bps`); `MATCHED` when the exact Poseidon2 pre-image is supplied |
 
 Optional wallet mode: click **Connect wallet** in the top bar to open **Stellar Wallets Kit** (Varial, MetaMask Stellar, xBull, Albedo, LOBSTR) and sign `open_route` directly from your own Testnet wallet.
 
@@ -70,7 +70,8 @@ Funds 4 ephemeral Testnet accounts via Horizon Friendbot, reads live Reflector `
 npm install && npm run demo && npm run verify
 ```
 
-### 2. Start the Clearing Desk web app
+### 2. Start the web app locally (or open the live deployment)
+Live deployment: **[https://clearmux.vercel.app](https://clearmux.vercel.app)** (`/try` for the interactive Testnet runner). To run locally:
 ```bash
 npm --prefix web install && npm run web
 ```
@@ -129,7 +130,7 @@ npm run test:all
 - [`contracts/clearmux/`](contracts/clearmux/src/lib.rs) — Soroban Protocol 30 contract (`no_std`, 10 entrypoints) + 8 modular test suites & 200-step property fuzzer
 - [`scripts/`](scripts/demo_testnet.mjs) — `demo_testnet.mjs`, `verify_testnet.mjs`, `fx_guard_cli.mjs`, `events_cli.mjs`, `audit_cli.mjs`, `mux_tool.mjs`
 - [`mcp/`](mcp/src/index.mjs) — Zero-build 8-tool stdio Model Context Protocol server + integration tests
-- [`web/`](web/src/app/page.tsx) — Next.js 15 Clearing Desk UI + Soroban Testnet API routes
+- [`web/`](web/src/app/page.tsx) — Next.js 15 web app (`/` Overview + `/try` Live Testnet Sandbox) & Soroban Testnet API routes
 - [`docs/`](docs/ARCHITECTURE.md) — [Architecture](docs/ARCHITECTURE.md) · [Protocol 25 Poseidon2](docs/PROTOCOL_25_POSEIDON2.md) · [Protocol 30 `W...` Layout](docs/PROTOCOL_30_MUXED_CONTRACTS.md) · [Security Model](docs/SECURITY_MODEL.md) · [API Reference](docs/API_REFERENCE.md)
 
 ## License

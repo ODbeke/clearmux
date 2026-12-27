@@ -30,15 +30,15 @@ fn test_protocol_30_cap0084_mux_validation_and_out_of_order_checkout() {
 
     // Reject unmuxed C..., mux_id == 0, M... classic account, and foreign W... contract
     assert_eq!(
-        c.try_verify_mux_target(&MuxedAddress::from(ctx.contract_id.clone())),
+        c.try_verify_mux_target(MuxedAddress::from(ctx.contract_id.clone())),
         Err(Ok(ClearMuxError::InvalidMuxedAddress))
     );
     assert_eq!(
-        c.try_verify_mux_target(&MuxedAddress::new(ctx.contract_id.clone(), 0)),
+        c.try_verify_mux_target(MuxedAddress::new(ctx.contract_id.clone(), 0)),
         Err(Ok(ClearMuxError::InvalidMuxedAddress))
     );
     assert_eq!(
-        c.try_verify_mux_target(&MuxedAddress::generate(&ctx.env)),
+        c.try_verify_mux_target(MuxedAddress::generate(&ctx.env)),
         Err(Ok(ClearMuxError::InvalidMuxedAddress))
     );
 

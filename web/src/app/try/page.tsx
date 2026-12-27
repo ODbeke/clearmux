@@ -162,14 +162,25 @@ export default function TryLivePage() {
 
   async function handleLookup(e: React.FormEvent) {
     e.preventDefault();
+    const trimmed = lookupInput.trim();
+    if (!trimmed) {
+      setLookupError("Enter an order number (e.g. 100001) or a Protocol 30 W... address.");
+      setLookupRoute(null);
+      return;
+    }
     setLookupLoading(true);
     setLookupError(null);
     try {
       const res = await fetch(
-        `/api/inspect?query=${encodeURIComponent(lookupInput.trim())}`
+        `/api/inspect?query=${encodeURIComponent(trimmed)}`
       );
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Lookup failed");
+      if (!data.route) {
+        setLookupRoute(null);
+        setLookupError(`Order "${trimmed}" was not found on Stellar Testnet (not opened yet).`);
+        return;
+      }
       setLookupRoute(data.route);
     } catch (err) {
       setLookupError(err instanceof Error ? err.message : String(err));
@@ -447,7 +458,13 @@ export default function TryLivePage() {
                   <button
                     type="button"
                     disabled={tamperCheck.loading}
-                    onClick={() => handleTamperToggle(proof.route.feeBps + 1)}
+                    onClick={() =>
+                      handleTamperToggle(
+                        proof.route.feeBps < 10000
+                          ? proof.route.feeBps + 1
+                          : proof.route.feeBps - 1
+                      )
+                    }
                     className="text-[12px] px-3 py-1.5 border border-[var(--rule)] bg-[var(--sheet)] hover:border-[var(--ink)] cursor-pointer"
                   >
                     Tamper (+0.01%)
@@ -515,6 +532,20 @@ export default function TryLivePage() {
           )}
         </section>
       </main>
+
+      <footer className="border-t border-[var(--rule)] bg-[var(--sheet)] py-5 mt-8">
+        <div className="max-w-[1040px] mx-auto px-5 flex flex-wrap items-center justify-between gap-3 text-[13px] text-[var(--ink-3)]">
+          <span>ClearMux · Built on Stellar Protocol 30 Testnet</span>
+          <div className="flex items-center gap-5">
+            <Link href="/" className="hover:text-[var(--ink)] underline">
+              Overview
+            </Link>
+            <a href="/llms.txt" target="_blank" rel="noreferrer" className="hover:text-[var(--ink)] underline">
+              llms.txt
+            </a>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }
