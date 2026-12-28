@@ -1,6 +1,6 @@
 # ClearMux Architecture
 
-ClearMux turns a single deployed Soroban smart contract into $2^{64}$ self-routing `W...` checkout addresses while keeping downstream revenue splits private and enforcing a live USD floor at settlement.
+ClearMux turns a single deployed Soroban smart contract into 2⁶⁴ self-routing `W...` checkout addresses while keeping downstream revenue splits private and enforcing a live USD floor at settlement.
 
 ## End-to-End Sequence
 

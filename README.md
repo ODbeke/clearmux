@@ -7,7 +7,7 @@
 [![Tests](https://img.shields.io/badge/tests-8%20Rust%20suites%20%2B%20200--op%20fuzzer-0c6e54)](#how-to-run)
 [![License](https://img.shields.io/badge/license-MIT-6c788b)](LICENSE)
 
-**One Soroban contract that mints $2^{64}$ self-routing `W...` checkout addresses — keeping your revenue split private, enforcing a live USD price floor, and refusing double-payments on-chain.**
+**One Soroban contract that mints 2⁶⁴ self-routing `W...` checkout addresses — keeping your revenue split private, enforcing a live USD price floor, and refusing double-payments on-chain.**
 
 Before Protocol 30 ("Bell", November 2026), classic Stellar accounts had `M...` multiplexed deposit addresses, while smart contracts (`C...`) did not. A platform that wanted per-order smart-contract settlement had to either deploy a contract per checkout or rely on external memo arguments — and every payout recipient and platform take-rate sat in plaintext contract storage.
 
@@ -90,7 +90,7 @@ npm run test:all
 
 | Situation | ClearMux behavior |
 | --- | --- |
-| Payer settles an open `W...` route with matching proof and live price $\ge$ floor | **SETTLED.** Splits funds directly `payer → primary` and `payer → fee_desk` in one ledger; contract retains `0`. |
+| Payer settles an open `W...` route with matching proof and live price ≥ floor | **SETTLED.** Splits funds directly `payer → primary` and `payer → fee_desk` in one ledger; contract retains `0`. |
 | Payer or retrying agent pays an already-settled `W...` address | **REFUSE** (`RouteAlreadyPaid #3`). Zero stroops move. |
 | Payer sends an unmuxed `C...`, a `M...` account, or another contract's `W...` | **REFUSE** (`InvalidMuxedAddress #9`). Validated via `MuxedAddress::address()` and `MuxedAddress::id()`. |
 | Any party alters recipient addresses or `fee_bps` by even `1 bps` | **REFUSE** (`SplitProofInvalid #11`). On-chain BN254 Poseidon2 recomputation mismatches `split_commitment`. |
